@@ -43,6 +43,8 @@ web/.gitignore
 corpus/ijhs/
 corpus/other/
 web/assets/pdfs
+# Local article image candidates; keep them out of the lexical corpus commits.
+web/assets/search-media/IJHS_60_1_2/
 # Specifically track the metadata TSVs
 !corpus/*.tsv
 corpus/*~*
