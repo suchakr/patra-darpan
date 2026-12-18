@@ -158,6 +158,52 @@ button.active {
   gap: 0.35rem;
 }
 
+.md-pane > .pane-head,
+.md-tools {
+  flex-wrap: wrap;
+}
+
+.md-heading {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.md-title-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.md-tools {
+  min-width: 0;
+}
+
+.editor-link {
+  align-items: center;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: inherit;
+  display: inline-flex;
+  font: inherit;
+  font-size: 0.78rem;
+  padding: 0.2rem 0.4rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.editor-link:hover {
+  background: var(--accent-weak);
+  border-color: var(--accent);
+}
+
+.editor-link[aria-disabled="true"] {
+  color: var(--muted);
+  cursor: default;
+  opacity: 0.55;
+}
+
 h1,
 h2,
 p {

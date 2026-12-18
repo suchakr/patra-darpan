@@ -41,6 +41,7 @@ const el = {
   rawMode: document.getElementById("raw-mode"),
   highlightMode: document.getElementById("highlight-mode"),
   renderedMode: document.getElementById("rendered-mode"),
+  openInInsiders: document.getElementById("open-in-insiders"),
   zoomOut: document.getElementById("zoom-out"),
   zoomReset: document.getElementById("zoom-reset"),
   zoomIn: document.getElementById("zoom-in"),
@@ -384,6 +385,9 @@ function fillAnnotation(annotation) {
 
 async function loadDoc(docId) {
   state.currentDocId = docId;
+  el.openInInsiders.removeAttribute("href");
+  el.openInInsiders.setAttribute("aria-disabled", "true");
+  el.openInInsiders.tabIndex = -1;
   el.saveStatus.textContent = "";
   renderDocList();
 
@@ -396,6 +400,11 @@ async function loadDoc(docId) {
 
   const detail = await detailRes.json();
   state.currentMarkdown = await markdownRes.text();
+  if (detail.editor_url) {
+    el.openInInsiders.href = detail.editor_url;
+    el.openInInsiders.setAttribute("aria-disabled", "false");
+    el.openInInsiders.removeAttribute("tabindex");
+  }
   state.annotations[docId] = detail.annotation || state.annotations[docId];
 
   const source = detail.manifest?.source || {};

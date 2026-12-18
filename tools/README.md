@@ -16,7 +16,7 @@ Side-by-side review workbench for decoded corpus output:
 python3 tools/audit-decoder/server.py
 ```
 
-It reads `decoded-corpus/manifest.jsonl`, opens each source PDF beside
+It reads `$PATRA_DARPAN_CACHE/decoded-corpus/manifest.jsonl`, opens each source PDF beside
 `document.md`, provides raw/rendered Markdown views, and records review notes
 under `tools/audit-decoder/.state/`. Use its export action to write collected
 notes as Markdown under `reports/`.

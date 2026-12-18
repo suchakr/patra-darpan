@@ -7,19 +7,26 @@ import argparse
 import datetime as dt
 import json
 import mimetypes
+import sys
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import quote, unquote, urlparse
 
 
 TOOL_DIR = Path(__file__).resolve().parent
 REPO_ROOT = TOOL_DIR.parents[1]
+
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from lib.config import DECODED_CORPUS_ROOT
+
 STATIC_DIR = TOOL_DIR / "static"
 STATE_DIR = TOOL_DIR / ".state"
 ANNOTATIONS_LOG = STATE_DIR / "annotations.jsonl"
 STATE_FILE = STATE_DIR / "state.json"
-DECODED_ROOT = REPO_ROOT / "decoded-corpus"
+DECODED_ROOT = DECODED_CORPUS_ROOT
 SETS_ROOT = REPO_ROOT / "decode-lab" / "sets"
 MANIFEST_JSONL = DECODED_ROOT / "manifest.jsonl"
 
@@ -333,12 +340,15 @@ class AuditDecoderHandler(BaseHTTPRequestHandler):
             doc_id = safe_doc_id(parts[2])
             if len(parts) == 3:
                 state = load_state()
+                editor_path = (doc_dir(doc_id) / "document.md").resolve()
+                editor_url = f"vscode-insiders://file/{quote(str(editor_path), safe='/')}"
                 json_response(
                     self,
                     {
                         "manifest": load_doc_manifest(doc_id),
                         "quality": load_doc_quality(doc_id),
                         "annotation": state.get("annotations", {}).get(doc_id),
+                        "editor_url": editor_url,
                     },
                 )
                 return
