@@ -19,9 +19,9 @@ def main() -> None:
     if args.assemble_only:
         if not args.run_id:
             parser.error("--assemble-only requires --run-id")
-        from lib.config import BUILD_DIR
+        from lib.config import DECODE_LAB_ROOT
 
-        run_dir = (args.out_root or BUILD_DIR / "decode-lab") / args.run_id
+        run_dir = (args.out_root or DECODE_LAB_ROOT) / args.run_id
         if not run_dir.exists():
             parser.error(f"Run directory does not exist: {run_dir}")
         written = assemble_run(run_dir)

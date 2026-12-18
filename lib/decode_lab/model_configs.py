@@ -77,10 +77,26 @@ class ModelConfig:
     thinking_level: str | None  # None, "LOW", "MEDIUM", "HIGH"
     chunk_size: int  # pages per Gemini call
     prompt_template: str = EXTRACTION_PROMPT_TEMPLATE
+    max_output_tokens: int | None = None
 
     def prompt_for_pages(self, start: int, end: int) -> str:
-        """Return the prompt with page range filled in."""
-        return self.prompt_template.format(start=start, end=end)
+        """The attachment is a physical slice, not the complete source PDF."""
+        if start < 1 or end < start:
+            raise ValueError(f"Invalid PDF page range: {start}-{end}")
+        count = end - start + 1
+        return self.prompt_template.format(start=1, end=count) + (
+            f"\n\n**Physical-page contract (overrides ambiguous page numbers above):**\n"
+            f"The attachment contains ONLY {count} pages, sliced from physical source PDF "
+            f"positions {start}–{end} (1-based). Transcribe EVERY attached page in order.\n"
+            "Never select pages using printed page numbers, chapter numbers, or PDF page labels.\n"
+            f"Before each page output exactly `<!-- pdf-page: N -->`, where N is its original "
+            f"physical source position: {', '.join(str(n) for n in range(start, end + 1))}. "
+            "Begin with the first marker, with no text before it.\n"
+            "Preserve printed page numbers as source text; they do not change N. "
+            "For a truly blank page, emit its marker followed by `<!-- blank-page -->`.\n"
+            "For figure-meta page=N use the ORIGINAL physical source position, not printed "
+            "pagination or attachment-local numbering.\n"
+        )
 
     def prompt_sha256(self, start: int, end: int) -> str:
         """SHA-256 of the rendered prompt (for provenance)."""

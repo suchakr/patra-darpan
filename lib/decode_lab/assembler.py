@@ -12,7 +12,7 @@ Reads the artifacts from a completed run directory and produces one
 Usage::
 
     from lib.decode_lab.assembler import assemble_run
-    assemble_run(run_dir=Path(".build~/decode-lab/my-run"))
+    assemble_run(run_dir=Path("$PATRA_DARPAN_CACHE/.build~/decode-lab/my-run"))
 
 CLI integration via the runner::
 
@@ -27,6 +27,8 @@ import re
 from collections import Counter
 from pathlib import Path
 from typing import Any
+
+from lib.decode_lab.chunk_integrity import audit_document_chunks, sha256_text
 
 
 def assemble_run(run_dir: Path) -> list[Path]:
@@ -94,23 +96,7 @@ def assemble_run(run_dir: Path) -> list[Path]:
     # Detect docs with Gemini page-chunk extracts (from --extractor gemini:*)
     # These are complete Markdown files — use them directly instead of
     # stitching pdftotext pages.
-    docs_with_gemini_chunks: dict[str, list[Path]] = {}
-    for fb in fallbacks:
-        if (
-            fb.get("status") == "success"
-            and fb.get("recommended_action") == "accept"
-            and fb.get("fallback_type") == "deterministic_postprocess"
-            and fb["fallback_id"].endswith("-nakshatra-lookup")
-            and fb.get("page_start") is not None  # page-chunk (not single-page)
-        ):
-            base = fb["fallback_id"].replace("-nakshatra-lookup", "")
-            doc_dir = run_dir / "by-doc" / fb["doc_id"] / "fallbacks"
-            # Try .md first (new gemini_extract), then .txt (legacy)
-            cleaned = doc_dir / f"{base}_cleaned.md"
-            if not cleaned.exists():
-                cleaned = doc_dir / f"{base}_cleaned.txt"
-            if cleaned.exists():
-                docs_with_gemini_chunks.setdefault(fb["doc_id"], []).append(cleaned)
+    gemini_doc_ids = {fb["doc_id"] for fb in fallbacks if fb.get("page_start") is not None}
 
     written: list[Path] = []
     by_doc = run_dir / "by-doc"
@@ -127,20 +113,30 @@ def assemble_run(run_dir: Path) -> list[Path]:
         source = json.loads(source_path.read_text(encoding="utf-8"))
 
         # If this doc has Gemini page-chunk extracts, use those directly
-        if doc_id in docs_with_gemini_chunks:
+        if doc_id in gemini_doc_ids or (doc_dir / "extraction-state.json").exists():
             from lib.decode_lab.image_extract import replace_figure_placeholders
             from lib.decode_lab.markdown_fixups import apply_markdown_fixups
 
-            chunk_files = sorted(docs_with_gemini_chunks[doc_id])
+            audit = audit_document_chunks(run_dir, doc_id, records=fallbacks)
+            valid_chunks = [c for c in audit["chunks"] if not c["errors"]]
+            chunk_files = [doc_dir / "fallbacks" / c["cleaned_artifact"] for c in valid_chunks]
             printed_page_offset = _printed_page_offset_from_chunk_files(chunk_files)
             lines: list[str] = []
             lines.append(f"# {source.get('title', doc_id)}")
             lines.append("")
             _emit_metadata(lines, source)
             lines.append("")
-            lines.append("<!-- source: gemini page-chunk extraction -->")
+            lines.append("<!-- source: page-chunk extraction; methods recorded in assembly-manifest.json -->")
+            lines.append("<!-- Page ranges and pdf-page markers are 1-based physical PDF positions, not printed pagination. -->")
             lines.append("")
-            for chunk_file in chunk_files:
+            if audit["errors"]:
+                lines.append("> **Incomplete extraction:** chunk integrity checks failed; see chunk-audit.json.")
+                lines.append("")
+                for issue in audit["errors"]:
+                    lines.append(f"<!-- extraction-gap: {json.dumps(issue, ensure_ascii=False)} -->")
+                lines.append("")
+            assembled_chunks = []
+            for chunk, chunk_file in zip(valid_chunks, chunk_files):
                 chunk_text = chunk_file.read_text(encoding="utf-8").rstrip()
                 page_range = _page_range_from_chunk_path(chunk_file)
                 chunk_text = replace_figure_placeholders(
@@ -149,16 +145,35 @@ def assemble_run(run_dir: Path) -> list[Path]:
                     pdf_path=Path(source["local_pdf_path"]) if source.get("local_pdf_path") else None,
                     page_start=page_range[0] if page_range else None,
                     page_end=page_range[1] if page_range else None,
-                    printed_page_offset=printed_page_offset,
+                    # New slice contracts use physical positions for figure-meta too.
+                    # Do not reinterpret those numbers through legacy printed headers.
+                    printed_page_offset=0 if chunk.get("page_input") else printed_page_offset,
                 )
-                chunk_text = apply_markdown_fixups(chunk_text)
+                chunk_text = apply_markdown_fixups(chunk_text).strip()
+                source_sha = chunk["cleaned_artifact_sha256"]
+                lines.append(
+                    f"<!-- decode-chunk: pages={chunk['page_start']}-{chunk['page_end']} "
+                    f"source_sha256={source_sha} -->"
+                )
                 lines.append(chunk_text)
+                lines.append("<!-- /decode-chunk -->")
                 lines.append("")
+                assembled_chunks.append({
+                    "page_start": chunk["page_start"], "page_end": chunk["page_end"],
+                    "source_sha256": source_sha, "assembled_sha256": sha256_text(chunk_text),
+                    "cleaned_artifact": chunk_file.name,
+                    "extraction_method": chunk.get("extraction_method"),
+                    "page_input": chunk.get("page_input"),
+                })
             doc_md_path = doc_dir / "document.md"
-            doc_md_path.write_text(
-                apply_markdown_fixups("\n".join(lines)),
-                encoding="utf-8",
-            )
+            markdown = "\n".join(lines)
+            doc_md_path.write_text(markdown, encoding="utf-8")
+            (doc_dir / "chunk-audit.json").write_text(json.dumps(audit, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            (doc_dir / "assembly-manifest.json").write_text(json.dumps({
+                "schema_version": "decode-assembly.v1", "doc_id": doc_id,
+                "document_md_sha256": sha256_text(markdown), "chunks": assembled_chunks,
+                "complete": not audit["errors"],
+            }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
             written.append(doc_md_path)
             continue
 

@@ -16,8 +16,10 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from lib.config import BUILD_DIR, PROJECT_ROOT
+from lib.config import DECODED_CORPUS_ROOT, DECODE_LAB_ROOT, PROJECT_ROOT
 from lib.decode_lab.campaign_sets import read_campaign_set
+from lib.decode_lab.chunk_integrity import audit_document_chunks
+from lib.decode_lab.image_extract import convert_png_to_webp
 
 
 def main() -> None:
@@ -48,14 +50,14 @@ def main() -> None:
     parser.add_argument(
         "--run-root",
         type=Path,
-        default=BUILD_DIR / "decode-lab",
-        help="Decode Lab run root. Default: .build~/decode-lab.",
+        default=DECODE_LAB_ROOT,
+        help="Decode Lab run root. Default: $PATRA_DARPAN_CACHE/.build~/decode-lab.",
     )
     parser.add_argument(
         "--decoded-root",
         type=Path,
-        default=PROJECT_ROOT / "decoded-corpus",
-        help="Decoded corpus output root. Default: decoded-corpus/.",
+        default=DECODED_CORPUS_ROOT,
+        help="Decoded corpus output root. Default: $PATRA_DARPAN_CACHE/decoded-corpus/.",
     )
     parser.add_argument(
         "--doc-id",
@@ -78,6 +80,14 @@ def main() -> None:
         "--force",
         action="store_true",
         help="Allow replacing every selected existing decoded doc.",
+    )
+    parser.add_argument(
+        "--allow-legacy-assembly",
+        action="store_true",
+        help=(
+            "Allow a missing legacy assembly manifest only when accepted chunks pass "
+            "audit and the existing decoded projection exactly matches the run."
+        ),
     )
     args = parser.parse_args()
 
@@ -108,6 +118,7 @@ def main() -> None:
                 by_doc_root=by_doc_root,
                 doc_id=doc_id,
                 allow_replace=args.force or doc_id in replace_doc_ids,
+                allow_legacy_assembly=args.allow_legacy_assembly,
             )
             if row["action"] == "skipped":
                 skipped.append(doc_id)
@@ -152,6 +163,7 @@ def _build_doc(
     by_doc_root: Path,
     doc_id: str,
     allow_replace: bool,
+    allow_legacy_assembly: bool = False,
 ) -> dict[str, Any]:
     src_doc_dir = run_dir / "by-doc" / doc_id
     src_md = src_doc_dir / "document.md"
@@ -164,23 +176,47 @@ def _build_doc(
             existing_row = _existing_manifest_row(dest_doc_dir, decoded_root)
             existing_row["action"] = "skipped"
             return existing_row
+
+    # Validate source artifacts and assembled coverage before replacing any candidate.
+    chunk_audit = audit_document_chunks(run_dir, doc_id, verify_assembly=True)
+    if chunk_audit["errors"]:
+        only_missing_legacy_assembly = all(
+            error.get("type") == "missing_assembly_manifest_or_document"
+            for error in chunk_audit["errors"]
+        )
+        if not allow_legacy_assembly or not only_missing_legacy_assembly:
+            raise ValueError(f"Chunk integrity failed: {json.dumps(chunk_audit['errors'])}")
+        chunk_audit = audit_document_chunks(run_dir, doc_id, verify_assembly=False)
+        if chunk_audit["errors"]:
+            raise ValueError(f"Legacy chunk integrity failed: {json.dumps(chunk_audit['errors'])}")
+        if not _legacy_projection_matches(src_doc_dir, dest_doc_dir):
+            raise ValueError(
+                "Legacy assembly manifest is missing and the existing decoded projection "
+                "does not exactly match the accepted run"
+            )
+        chunk_audit["warnings"].append(
+            {"type": "legacy_assembly_manifest_missing_projection_verified"}
+        )
+    if dest_doc_dir.exists():
         shutil.rmtree(dest_doc_dir)
 
     media_dir = dest_doc_dir / "media"
     media_dir.mkdir(parents=True, exist_ok=True)
 
+    media_files = _copy_media(src_doc_dir / "images", media_dir)
     md_text = src_md.read_text(encoding="utf-8")
+    md_text = _rewrite_links_to_available_media(md_text, media_files)
     md_text = md_text.replace("](images/", "](media/")
     md_text = md_text.replace("image=images/", "image=media/")
     dest_md = dest_doc_dir / "document.md"
     dest_md.write_text(md_text, encoding="utf-8")
 
-    media_files = _copy_media(src_doc_dir / "images", media_dir)
     source = _read_json(src_doc_dir / "source.json") or {}
     source_pdf = _link_source_pdf(source, dest_doc_dir)
     run_manifest = _read_json(run_dir / "run-manifest.json") or {}
     extraction_state = _read_json(src_doc_dir / "extraction-state.json") or {}
     quality = _quality_payload(md_text, extraction_state)
+    quality["chunk_integrity"] = chunk_audit
     manifest = {
         "doc_id": doc_id,
         "status": "ok" if not quality["errors"] else "warning",
@@ -244,14 +280,82 @@ def _existing_manifest_row(dest_doc_dir: Path, decoded_root: Path) -> dict[str, 
 def _copy_media(src_images_dir: Path, dest_media_dir: Path) -> list[str]:
     if not src_images_dir.exists():
         return []
+    sources = [src for src in sorted(src_images_dir.iterdir()) if src.is_file()]
+    source_names = {src.name for src in sources}
     copied: list[str] = []
-    for src in sorted(src_images_dir.iterdir()):
-        if src.name.startswith(".") or not src.is_file():
+    for src in sources:
+        if src.name.startswith("."):
+            continue
+        if src.suffix.lower() == ".png":
+            webp = src_images_dir / f"{src.stem}.webp"
+            if webp.name in source_names and webp.stat().st_size < src.stat().st_size:
+                shutil.copy2(webp, dest_media_dir / webp.name)
+                copied.append(webp.name)
+                continue
+            dest_png = dest_media_dir / src.name
+            shutil.copy2(src, dest_png)
+            converted = convert_png_to_webp(dest_png)
+            if converted != dest_png:
+                dest_png.unlink()
+                copied.append(converted.name)
+            else:
+                copied.append(dest_png.name)
             continue
         dest = dest_media_dir / src.name
         shutil.copy2(src, dest)
         copied.append(src.name)
     return copied
+
+
+def _legacy_projection_matches(src_doc_dir: Path, dest_doc_dir: Path) -> bool:
+    """Verify an older decoded projection before a media-only rebuild."""
+    source_md = src_doc_dir / "document.md"
+    decoded_md = dest_doc_dir / "document.md"
+    source_images = src_doc_dir / "images"
+    decoded_media = dest_doc_dir / "media"
+    if not all(path.is_file() for path in (source_md, decoded_md)):
+        return False
+    if not source_images.is_dir() or not decoded_media.is_dir():
+        return False
+
+    expected_md = source_md.read_text(encoding="utf-8")
+    expected_md = expected_md.replace("](images/", "](media/")
+    expected_md = expected_md.replace("image=images/", "image=media/")
+    if decoded_md.read_text(encoding="utf-8") != expected_md:
+        return False
+
+    def hashes(directory: Path) -> dict[str, str]:
+        return {
+            path.name: _sha256_file(path)
+            for path in directory.iterdir()
+            if path.is_file() and path.name != "_manifest.json"
+        }
+
+    prior_media = hashes(decoded_media)
+    accepted_media = hashes(source_images)
+    if any(accepted_media.get(name) != digest for name, digest in prior_media.items()):
+        return False
+    added_webps = set(accepted_media) - set(prior_media)
+    return all(
+        name.lower().endswith(".webp")
+        and f"{name[:-5]}.png" in prior_media
+        and f"{name[:-5]}.png" in accepted_media
+        and (source_images / name).stat().st_size
+        < (source_images / f"{name[:-5]}.png").stat().st_size
+        for name in added_webps
+    )
+
+
+def _rewrite_links_to_available_media(md_text: str, media_files: list[str]) -> str:
+    """Point legacy PNG links at lossless WebP files copied from the cache."""
+    available = set(media_files)
+    for name in sorted(available):
+        if not name.lower().endswith(".webp"):
+            continue
+        png_name = f"{name[:-5]}.png"
+        if png_name not in available:
+            md_text = md_text.replace(f"images/{png_name}", f"images/{name}")
+    return md_text
 
 
 def _link_source_pdf(source: dict[str, Any], dest_doc_dir: Path) -> Path | None:

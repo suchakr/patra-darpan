@@ -1,7 +1,7 @@
 """Gemini PDF extraction for the Darpan Decode Lab.
 
-Sends the source PDF directly to Gemini (not rendered PNGs) with a
-page-range prompt, then applies the deterministic nakṣatra lookup.
+Sends a physically sliced PDF to Gemini (not rendered PNGs), then applies
+the deterministic nakṣatra lookup. Printed pagination never selects input.
 Processes documents in page-sized chunks (default 5 pages per call).
 
 All Gemini calls are disk-cached by SHA-256(model + prompt + pdf bytes).
@@ -17,7 +17,7 @@ Usage::
         page_count=12,
         doc_id="1",
         config=get_model_config("flash"),
-        work_dir=Path(".build~/decode-lab/run/by-doc/1/fallbacks"),
+        work_dir=Path("$PATRA_DARPAN_CACHE/.build~/decode-lab/run/by-doc/1/fallbacks"),
     )
 """
 
@@ -25,24 +25,33 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 import os
 import time
 from pathlib import Path
 from typing import Any
 from datetime import UTC, datetime
 
-from lib.config import PROJECT_ROOT
+from lib.config import DECODE_GEMINI_CACHE_ROOT
 from lib.decode_lab.costs import call_cost_fields, pricing_snapshot
+from lib.decode_lab.chunk_integrity import text_content_error
 from lib.decode_lab.model_configs import ModelConfig
 from lib.decode_lab.nakshatra_lookup import apply_nakshatra_corrections
+from lib.decode_lab.pdf_chunks import PAGE_INPUT_VERSION, page_content_error, read_pdf, slice_pdf
 
 
 # ---------------------------------------------------------------------------
 # Disk cache
 # ---------------------------------------------------------------------------
 
-_CACHE_DIR = PROJECT_ROOT / ".cache" / "gemini"
+_CACHE_DIR = DECODE_GEMINI_CACHE_ROOT
+
+
+class GeminiCallError(RuntimeError):
+    """A Gemini call failure that preserves available usage and timing data."""
+
+    def __init__(self, message: str, call_meta: dict[str, Any]):
+        super().__init__(message)
+        self.call_meta = call_meta
 
 
 def _cache_key(
@@ -87,7 +96,10 @@ def _cache_get(key: str) -> str | None:
         return None
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-        if data.get("cache_key") == key and isinstance(data.get("response_text"), str):
+        if not isinstance(data, dict):
+            return None
+        if (data.get("cache_key") == key and isinstance(data.get("response_text"), str)
+                and text_content_error(data["response_text"]) is None):
             return data["response_text"]
     except (json.JSONDecodeError, KeyError):
         pass
@@ -191,12 +203,12 @@ def _call_gemini(
     uploaded_file: Any = None,
     service_tier: str = "standard",
     bypass_cache: bool = False,
+    page_range: tuple[int, int] | None = None,
 ) -> tuple[str, dict[str, Any]]:
     """Send PDF + prompt to Gemini.  Uses disk cache; API key required on miss.
 
-    If *uploaded_file* is provided (a Gemini File API reference), it is used
-    instead of re-uploading the raw bytes.  This avoids O(N²) token waste
-    when processing a document in multiple page-range chunks.
+    If *uploaded_file* is provided, it must refer to these exact pdf_bytes.
+    Page-chunk extraction sends only inline sliced bytes, never a full-file reference.
     """
     cache_meta = {
         "cache_key": _cache_key(config.name, config.model_name, prompt, pdf_bytes),
@@ -209,7 +221,7 @@ def _call_gemini(
             pdf_bytes=pdf_bytes,
             service_tier=service_tier,
         )
-        if cached is not None:
+        if cached is not None and (page_range is None or page_content_error(cached, *page_range) is None):
             cost_fields = call_cost_fields(
                 model_name=config.model_name,
                 service_tier=service_tier,
@@ -233,13 +245,19 @@ def _call_gemini(
             "with --extractor gemini:*."
         )
 
-    client = genai.Client(api_key=api_key)
+    # The SDK otherwise retries up to five times invisibly. Keep retries in
+    # our explicit, recorded loop so sweep budgets and attempt counts agree.
+    client = genai.Client(api_key=api_key, http_options=types.HttpOptions(
+        timeout=180_000, retry_options=types.HttpRetryOptions(attempts=1),
+    ))
 
     gen_config_kwargs: dict[str, Any] = {}
     if config.thinking_level:
         gen_config_kwargs["thinking_config"] = types.ThinkingConfig(
             thinking_level=config.thinking_level,
         )
+    if config.max_output_tokens is not None:
+        gen_config_kwargs["max_output_tokens"] = config.max_output_tokens
     if service_tier != "standard":
         gen_config_kwargs["http_options"] = types.HttpOptions(
             extra_body={"service_tier": service_tier}
@@ -253,44 +271,69 @@ def _call_gemini(
     else:
         pdf_content = types.Part.from_bytes(data=pdf_bytes, mime_type="application/pdf")
 
-    import time
-
     started = time.monotonic()
-    response = client.models.generate_content(
-        model=config.model_name,
-        contents=[pdf_content, prompt],
-        config=gen_config,
-    )
+    try:
+        response = client.models.generate_content(
+            model=config.model_name,
+            contents=[pdf_content, prompt],
+            config=gen_config,
+        )
+    except Exception as exc:
+        elapsed = time.monotonic() - started
+        call_meta = call_cost_fields(
+            model_name=config.model_name,
+            service_tier=service_tier,
+            response=None,
+            cache_hit=False,
+        )
+        call_meta.update(
+            {
+                "cache_hit": False,
+                "legacy_cache_hit": False,
+                "elapsed_seconds": round(elapsed, 3),
+            }
+        )
+        raise GeminiCallError(str(exc), call_meta) from exc
     elapsed = time.monotonic() - started
     text = _response_text(response)
-    if text is None:
-        raise RuntimeError(_empty_response_reason(response))
-    _cache_put(cache_meta["cache_key"], text, config.model_name, service_tier)
     cost_fields = call_cost_fields(
         model_name=config.model_name,
         service_tier=service_tier,
         response=response,
         cache_hit=False,
     )
-    return text, {
+    call_meta = {
         "cache_hit": False,
         "legacy_cache_hit": False,
         "elapsed_seconds": round(elapsed, 3),
         **cost_fields,
     }
+    candidates = getattr(response, "candidates", []) or []
+    finish_reason = str(getattr(candidates[0], "finish_reason", "")) if candidates else ""
+    call_meta["finish_reason"] = finish_reason
+    if text is None or text_content_error(text):
+        raise GeminiCallError(_empty_response_reason(response), call_meta)
+    if any(reason in finish_reason.upper() for reason in ("MAX_TOKENS", "RECITATION")):
+        raise GeminiCallError(f"Incomplete Gemini response: {finish_reason}", call_meta)
+    if page_range is not None and (error := page_content_error(text, *page_range)):
+        raise GeminiCallError(f"Invalid page content: {error}", call_meta)
+    _cache_put(cache_meta["cache_key"], text, config.model_name, service_tier)
+    return text, call_meta
 
 
 def _response_text(response: Any) -> str | None:
     text = getattr(response, "text", None)
-    if isinstance(text, str) and text:
+    if isinstance(text, str) and text.strip():
         return text
 
     parts: list[str] = []
     for candidate in getattr(response, "candidates", []) or []:
         content = getattr(candidate, "content", None)
         for part in getattr(content, "parts", []) or []:
+            if getattr(part, "thought", False):
+                continue
             part_text = getattr(part, "text", None)
-            if isinstance(part_text, str) and part_text:
+            if isinstance(part_text, str) and part_text.strip():
                 parts.append(part_text)
     if parts:
         return "\n".join(parts)
@@ -340,18 +383,38 @@ def extract_document(
     work_dir: Path,
     service_tier: str = "standard",
     bypass_cache: bool = False,
+    page_ranges: list[tuple[int, int]] | None = None,
+    max_attempts_per_chunk: int = 3,
 ) -> list[dict[str, Any]]:
-    """Extract a full document via Gemini in page-sized chunks.
+    """Extract selected or all document page ranges via Gemini.
 
     Returns a list of fallback records (2 per chunk: Gemini + lookup)
     ready to be appended to fallbacks.jsonl.
     """
     work_dir.mkdir(parents=True, exist_ok=True)
+    if max_attempts_per_chunk < 1:
+        raise ValueError("max_attempts_per_chunk must be positive")
     pdf_bytes = pdf_path.read_bytes()
     pdf_sha = _sha256_bytes(pdf_bytes)
+    reader = read_pdf(pdf_bytes, page_count)
 
     chunk_size = config.chunk_size
-    num_chunks = math.ceil(page_count / chunk_size)
+    if page_ranges is None:
+        ranges = [
+            (start, min(start + chunk_size - 1, page_count))
+            for start in range(1, page_count + 1, chunk_size)
+        ]
+    else:
+        ranges = sorted((int(start), int(end)) for start, end in page_ranges)
+        previous_end = 0
+        for start, end in ranges:
+            if start < 1 or end < start or end > page_count or start <= previous_end:
+                raise ValueError(
+                    f"Invalid or overlapping page range {start}-{end} "
+                    f"for {doc_id} ({page_count} pages)"
+                )
+            previous_end = end
+    num_chunks = len(ranges)
     fallback_records: list[dict[str, Any]] = []
     chunk_states: list[dict[str, Any]] = []
     _progress(
@@ -360,43 +423,19 @@ def extract_document(
         f"tier={service_tier} bypass_cache={bypass_cache}"
     )
 
-    # Upload PDF once via File API if we have uncached chunks
-    # (avoids re-sending the full PDF bytes for every chunk)
-    uploaded_file: Any = None
-    uncached_chunks = 0
-    for ci in range(num_chunks):
-        sp = ci * chunk_size + 1
-        ep = min((ci + 1) * chunk_size, page_count)
-        cached = None
-        if not bypass_cache:
-            cached, _cache_meta = _cache_lookup(
-                config=config,
-                prompt=config.prompt_for_pages(sp, ep),
-                pdf_bytes=pdf_bytes,
-                service_tier=service_tier,
-            )
-        if cached is None:
-            uncached_chunks += 1
-    _progress(
-        f"gemini cache scan doc_id={doc_id} chunks={num_chunks} "
-        f"uncached={uncached_chunks}"
-    )
-    if uncached_chunks > 0:
-        try:
-            _progress(f"gemini upload start doc_id={doc_id} pdf={pdf_path.name}")
-            uploaded_file = _upload_pdf(pdf_path)
-            _progress(
-                f"gemini upload done doc_id={doc_id} "
-                f"mode={'file-api' if uploaded_file is not None else 'raw-bytes'}"
-            )
-        except Exception:
-            uploaded_file = None  # fall back to raw bytes
-            _progress(f"gemini upload failed doc_id={doc_id}; falling back to raw bytes")
-
-    for chunk_idx in range(num_chunks):
-        start_page = chunk_idx * chunk_size + 1
-        end_page = min((chunk_idx + 1) * chunk_size, page_count)
+    for chunk_idx, (start_page, end_page) in enumerate(ranges):
         chunk_tag = f"{doc_id}-p{start_page:04d}-p{end_page:04d}"
+        chunk_pdf_bytes = slice_pdf(reader, start_page, end_page)
+        chunk_pdf_sha = _sha256_bytes(chunk_pdf_bytes)
+        page_input = {
+            "version": PAGE_INPUT_VERSION,
+            "source_pdf_sha256": pdf_sha,
+            "input_pdf_sha256": chunk_pdf_sha,
+            "source_page_start": start_page,
+            "source_page_end": end_page,
+            "input_page_count": end_page - start_page + 1,
+            "page_numbering": "physical-1-based",
+        }
 
         prompt = config.prompt_for_pages(start_page, end_page)
         prompt_sha = config.prompt_sha256(start_page, end_page)
@@ -405,9 +444,11 @@ def extract_document(
             cached, _cache_meta = _cache_lookup(
                 config=config,
                 prompt=prompt,
-                pdf_bytes=pdf_bytes,
+                pdf_bytes=chunk_pdf_bytes,
                 service_tier=service_tier,
             )
+            if cached is not None and page_content_error(cached, start_page, end_page):
+                cached = None
         cache_state = "hit" if cached is not None else "miss"
         _progress(
             f"gemini chunk start doc_id={doc_id} "
@@ -419,8 +460,11 @@ def extract_document(
         gemini_text = ""
         call_meta: dict[str, Any] = {}
         last_error: Exception | None = None
-        max_attempts = 3 if cache_state == "miss" else 1
+        attempts_made = 0
+        total_attempt_seconds = 0.0
+        max_attempts = max_attempts_per_chunk if cache_state == "miss" else 1
         for attempt in range(1, max_attempts + 1):
+            attempts_made = attempt
             try:
                 if attempt > 1:
                     _progress(
@@ -429,22 +473,38 @@ def extract_document(
                         f"attempt={attempt}/{max_attempts}"
                     )
                 gemini_text, call_meta = _call_gemini(
-                    pdf_bytes,
+                    chunk_pdf_bytes,
                     prompt,
                     config,
-                    uploaded_file=uploaded_file,
                     service_tier=service_tier,
                     bypass_cache=bypass_cache,
+                    page_range=(start_page, end_page),
                 )
+                # Defend against invalid legacy cache entries and unusable cleanup.
+                content_error = text_content_error(gemini_text)
+                if content_error is None:
+                    content_error = text_content_error(apply_nakshatra_corrections(gemini_text))
+                if content_error is None:
+                    content_error = page_content_error(gemini_text, start_page, end_page)
+                if content_error:
+                    raise GeminiCallError(content_error, call_meta)
+                total_attempt_seconds += float(call_meta.get("elapsed_seconds") or 0)
+                call_meta["attempt_count"] = attempts_made
+                call_meta["elapsed_seconds"] = round(total_attempt_seconds, 3)
                 last_error = None
                 break
             except Exception as exc:
                 last_error = exc
+                failed_meta = getattr(exc, "call_meta", {})
+                total_attempt_seconds += float(
+                    failed_meta.get("elapsed_seconds") or 0
+                )
                 if attempt >= max_attempts or not _is_retryable_error(exc):
                     break
                 time.sleep(min(60, 10 * attempt))
 
         if last_error is not None:
+            failed_call_meta = getattr(last_error, "call_meta", {})
             error_record = _error_record(
                 doc_id,
                 start_page,
@@ -453,8 +513,15 @@ def extract_document(
                 f"Gemini call failed: {last_error}",
                 service_tier,
                 prompt_sha256=prompt_sha,
-                input_sha256=pdf_sha,
+                input_sha256=chunk_pdf_sha,
+                call_meta={
+                    **failed_call_meta,
+                    "attempt_count": attempts_made,
+                    "failed_attempt_count": attempts_made,
+                    "elapsed_seconds": round(total_attempt_seconds, 3),
+                },
             )
+            error_record["page_input"] = page_input
             error_path = work_dir / f"{chunk_tag}_error.json"
             _write_json(error_path, error_record)
             fallback_records.append(error_record)
@@ -462,6 +529,7 @@ def extract_document(
                 {
                     "page_start": start_page,
                     "page_end": end_page,
+                    "page_input": page_input,
                     "status": "failure",
                     "retryable": error_record["retryable"],
                     "error_artifact": error_path.name,
@@ -504,7 +572,8 @@ def extract_document(
             "tool_or_model": config.model_name,
             "tool_or_model_version": config.name,
             "prompt_sha256": prompt_sha,
-            "input_sha256": pdf_sha,
+            "input_sha256": chunk_pdf_sha,
+            "page_input": page_input,
             "output_sha256": gemini_sha,
             "status": "partial",
             "status_reason": f"Gemini extraction pages {start_page}-{end_page}; nakṣatra lookup pending.",
@@ -513,7 +582,15 @@ def extract_document(
             "cache_hit": call_meta["cache_hit"],
             "bypass_cache": bypass_cache,
             "elapsed_seconds": call_meta["elapsed_seconds"],
+            "attempt_count": call_meta.get("attempt_count", 1),
+            "failed_attempt_count": max(
+                call_meta.get("attempt_count", 1) - 1,
+                0,
+            ),
             "usage": call_meta.get("usage", {}),
+            "finish_reason": call_meta.get("finish_reason"),
+            "usage_attempt_count": int(bool(call_meta.get("usage"))),
+            "cost_attempt_count": int(call_meta.get("estimated_cost_usd") is not None),
             "pricing": call_meta.get("pricing"),
             "estimated_cost_usd": call_meta.get("estimated_cost_usd"),
             "cost_status": call_meta.get("cost_status", "unknown"),
@@ -559,6 +636,7 @@ def extract_document(
             {
                 "page_start": start_page,
                 "page_end": end_page,
+                "page_input": page_input,
                 "status": "success",
                 "retryable": False,
                 "gemini_artifact": f"{chunk_tag}_gemini.md",
@@ -591,8 +669,10 @@ def _error_record(
     service_tier: str,
     prompt_sha256: str | None = None,
     input_sha256: str | None = None,
+    call_meta: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     retryable = _is_retryable_error_text(reason)
+    call_meta = call_meta or {}
     return {
         "fallback_id": f"{doc_id}-p{start_page:04d}-p{end_page:04d}-gemini-extract",
         "doc_id": doc_id,
@@ -610,10 +690,23 @@ def _error_record(
         "recommended_action": "retry" if retryable else "inspect",
         "service_tier_requested": service_tier,
         "cache_hit": False,
-        "elapsed_seconds": None,
-        "pricing": pricing_snapshot(config.model_name, service_tier),
-        "estimated_cost_usd": None,
-        "cost_status": "failed",
+        "elapsed_seconds": call_meta.get("elapsed_seconds"),
+        "attempt_count": call_meta.get("attempt_count", 1),
+        "failed_attempt_count": call_meta.get(
+            "failed_attempt_count", call_meta.get("attempt_count", 1)
+        ),
+        "usage": call_meta.get("usage", {}),
+        "finish_reason": call_meta.get("finish_reason"),
+        "usage_attempt_count": int(bool(call_meta.get("usage"))),
+        "cost_attempt_count": int(call_meta.get("estimated_cost_usd") is not None),
+        "pricing": call_meta.get("pricing") or pricing_snapshot(config.model_name, service_tier),
+        "estimated_cost_usd": call_meta.get("estimated_cost_usd"),
+        "cost_status": call_meta.get("cost_status", "usage_unavailable"),
+        "billable_input_tokens": call_meta.get("billable_input_tokens"),
+        "billable_output_tokens": call_meta.get("billable_output_tokens"),
+        "input_cost_usd": call_meta.get("input_cost_usd"),
+        "cached_input_cost_usd": call_meta.get("cached_input_cost_usd"),
+        "output_cost_usd": call_meta.get("output_cost_usd"),
         "retryable": retryable,
         "created_at": _utc_now(),
     }

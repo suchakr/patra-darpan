@@ -31,7 +31,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from lib.config import PROJECT_ROOT
+from lib.config import DECODE_GEMINI_CACHE_ROOT
 from lib.decode_lab.nakshatra_lookup import apply_nakshatra_corrections
 
 
@@ -39,7 +39,7 @@ from lib.decode_lab.nakshatra_lookup import apply_nakshatra_corrections
 # Disk cache for Gemini responses
 # ---------------------------------------------------------------------------
 
-_CACHE_DIR = PROJECT_ROOT / ".cache" / "gemini"
+_CACHE_DIR = DECODE_GEMINI_CACHE_ROOT
 
 
 def _cache_key(prompt: str, image_bytes: bytes) -> str:

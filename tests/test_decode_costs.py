@@ -15,6 +15,42 @@ from lib.decode_lab.costs import (
 
 
 class DecodeCostTests(unittest.TestCase):
+    def test_history_does_not_charge_a_verbatim_inherited_sweep_twice(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            manifest = {"run_id": "original-sweep", "started_at": "2026-10-22T12:00:00Z",
+                        "cost_summary": {"api_calls": 1, "estimated_cost_usd": 0.04}}
+            for name in ("source", "composite"):
+                sweep = root / name / "sweeps/3.8-standard"
+                sweep.mkdir(parents=True)
+                (sweep / "run-manifest.json").write_text(json.dumps(manifest))
+                (sweep / "fallbacks.jsonl").write_text("")
+            output = root / "history.tsv"
+            write_run_history(root, output)
+            self.assertEqual(len(output.read_text().splitlines()), 2)
+
+    def test_history_includes_nested_repair_sweep_without_charging_composition(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            composite = root / "composite"
+            sweep = composite / "sweeps" / "3.8-standard"
+            sweep.mkdir(parents=True)
+            (composite / "run-manifest.json").write_text(json.dumps({
+                "run_id": "composite", "cost_summary": {"status": "no_new_api_calls", "estimated_cost_usd": 0},
+            }))
+            (sweep / "run-manifest.json").write_text(json.dumps({
+                "run_id": "composite-3.8-standard", "cost_summary": {
+                    "status": "estimated", "api_calls": 1, "estimated_cost_usd": 0.04,
+                },
+            }))
+            output = root / "history.tsv"
+            write_run_history(root, output)
+            text = output.read_text()
+            self.assertIn("composite-3.8-standard", text)
+            self.assertIn("0.04", text)
+            self.assertEqual(len(text.splitlines()), 3)
+            self.assertNotIn(b"\r\n", output.read_bytes())
+
     def test_call_cost_fields_uses_flex_rates_and_thinking_tokens(self) -> None:
         response = SimpleNamespace(
             usage_metadata=SimpleNamespace(

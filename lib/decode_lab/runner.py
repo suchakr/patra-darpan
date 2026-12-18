@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from lib.config import (
-    BUILD_DIR,
+    DECODE_LAB_ROOT,
     EXPORTS_DIR,
     PROJECT_ROOT,
     REPORTS_DIR,
@@ -129,9 +129,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--out-root",
         type=Path,
-        default=BUILD_DIR / "decode-lab",
+        default=DECODE_LAB_ROOT,
         help="Parent directory for run output packets. "
-        "Default: .build~/decode-lab.",
+        "Default: $PATRA_DARPAN_CACHE/.build~/decode-lab.",
     )
     parser.add_argument(
         "--run-id",
@@ -1664,13 +1664,11 @@ def _doc_is_complete(
         chunks = state.get("gemini_chunks")
         if not isinstance(chunks, list) or not chunks:
             return False
-        page_count = state.get("page_count") or 0
-        chunk_size = state.get("chunk_size") or 0
-        if page_count and chunk_size:
-            expected = (page_count + chunk_size - 1) // chunk_size
-            if len(chunks) < expected:
-                return False
-        return all(chunk.get("status") == "success" for chunk in chunks)
+        from lib.decode_lab.chunk_integrity import audit_document_chunks
+
+        audit = audit_document_chunks(doc_dir.parent.parent, doc_dir.name,
+                                      verify_assembly=require_document_md)
+        return not audit["errors"]
 
     return True
 

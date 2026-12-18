@@ -3,6 +3,48 @@
 ## Status
 Exploration note for the PDF text and semantic indexing feature. This is a pre-implementation artifact: the goal is to define the sample corpus, method, and acceptance criteria before adding indexing code.
 
+### Physical page selection (2026-10-23 repair)
+
+Gemini page-chunk extraction now sends **only the requested physical PDF pages**,
+not the entire paper with a page-range instruction. Page ranges always mean
+1-based PDF positions; printed pagination, chapter numbers, and PDF page labels
+are not selectors. The attached slice is numbered locally from 1 in the prompt,
+while `<!-- pdf-page: N -->` and figure metadata retain original PDF positions.
+Printed numbers remain source text. Each page must have one ordered marker and
+transcribed content, or an explicit blank-page marker. This checks page framing,
+not word-for-word transcription completeness.
+
+The source PDF hash, slice hash, original range and attached page count are
+recorded in chunk state and extraction records. Auditing reconstructs slices
+from the source and verifies those hashes. `pypdf` is pinned for reproducible
+serialization. Sliced bytes plus the new prompt form a different response-cache
+identity: old whole-PDF responses remain retained, but cannot satisfy new calls.
+Legacy chunks are labelled `legacy_full_pdf_page_selection_unverified` in the
+integrity report; they are not retroactively certified as page-accurate.
+
+Auditing also blocks extensive duplicate prose in disjoint chunk ranges
+(at least 150 distinct five-word phrases, with 90% containment). This is a
+screening heuristic requiring source inspection, not proof that source pages
+can never legitimately repeat. The known-wrong later chunk becomes a repair
+candidate instead of being silently retained. Small repeated headers do not
+trigger this rule.
+
+To reject a successful-but-wrong chunk explicitly without editing its old run:
+
+```bash
+uv run python scripts/repair_decode_run.py \
+  --base-run PREVIOUS_RUN \
+  --replace-range Vol20-1to4_3_SAKhan:26-28 \
+  --plan-only
+```
+
+`--replace-range` must match a whole existing chunk. Add `--repair-run` for
+retained corrected evidence, or `--extract-missing --max-estimated-cost-usd 0.50`
+for an authorized 3.8 Standard sweep into a **new** `--run-id`. Keep original runs
+and before-copies, stage only the affected document, and preserve audit decisions.
+Local visual transcriptions can also be composed, using the distinct
+`visual_pdf_transcription` provenance type; they must never be attributed to Gemini.
+
 ## Motivation
 Patra Darpan is the source of truth for corpus metadata. Any text index, semantic index, graph, or retrieval layer should be a derived sidecar that can be rebuilt from canonical corpus rows and local PDF mirrors.
 
@@ -127,7 +169,8 @@ Run the lab as an offline profiling and extraction campaign.
    - Keep MinerU as a timeout-limited heavy fallback, not as the default path.
 
 6. Produce an audit packet.
-   - Store generated lab artifacts under a rebuildable path such as `.build~/decode-lab/<run_id>/`.
+   - Store generated lab artifacts under a rebuildable path such as
+     `$PATRA_DARPAN_CACHE/.build~/decode-lab/<run_id>/`.
    - Include per-document manifests, raw extractor outputs, risk flags, sample chunks, table/image inventories, and fallback comparisons.
    - Produce one human-readable report summarizing what worked, what failed, and what should become the first indexing milestone.
 
@@ -142,7 +185,7 @@ Run it from the repository root:
 python3 tools/audit-decoder/server.py
 ```
 
-The server reads `decoded-corpus/manifest.jsonl`, then shows each document as a
+The server reads `$PATRA_DARPAN_CACHE/decoded-corpus/manifest.jsonl`, then shows each document as a
 three-pane review surface: document list, source PDF, and `document.md`. The
 Markdown pane defaults to raw text and includes a rendered preview toggle using
 browser-loaded Markdown/KaTeX assets. Raw Markdown remains the audit source of
@@ -215,7 +258,7 @@ Profile locations:
 | SQLite `pdf_profiles` | Canonical durable profile state. |
 | `reports/pdf-profile.tsv` | Human/agent planning projection. |
 | `reports/pdf-profile-audit.md` | Small summary of coverage and gaps. |
-| `.cache/pdf-profiles/gemini-token-count/` | Reusable expensive token-count results keyed by checksum and model. Safe to delete. |
+| `$PATRA_DARPAN_CACHE/.build~/pdf-profile-token-count/` | Reusable expensive token-count results keyed by checksum and model. Safe to delete. |
 | `.build~/pdf-profile-runs/<run_id>/` | Optional run evidence when `--run-id` is supplied; not canonical and not a cache. |
 
 The decode runner's `--extractor` option remains authoritative. Profile data may guide planning, token-count/context-cache decisions, and campaign construction, but it should not silently override an explicit extractor choice.
@@ -294,7 +337,7 @@ The contract is an artifact contract, not a promise about final extractor intern
 Default output root:
 
 ```text
-.build~/decode-lab/<run_id>/
+$PATRA_DARPAN_CACHE/.build~/decode-lab/<run_id>/
   run-manifest.json
   audit.md
   documents.jsonl
@@ -401,4 +444,5 @@ Minimum acceptance gates:
 - Local PDF mirrors should be mounted or copied into the feature worktree for repeatable runs, since `corpus/ijhs/` and `corpus/other/` are intentionally ignored by git. For the micro-set, the local PDFs are the input and GCS should stay out of the run path.
 - Gemini cloud use is acceptable for flagged page/crop experiments, with costs and model versions recorded.
 - Indic OCR language data may be installed if deterministic text extraction fails on raster or font-encoded spans.
-- `.build~/decode-lab/` is acceptable as the default generated artifact location.
+- The shared `$PATRA_DARPAN_CACHE/.build~/decode-lab/` is the default generated
+  artifact location.

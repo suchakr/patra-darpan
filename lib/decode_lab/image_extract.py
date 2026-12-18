@@ -1,16 +1,18 @@
 """Image extraction for the Darpan Decode Lab.
 
 Extracts figures from PDFs using ``pdfimages -j``, filters out
-watermarks/stencils, and caches results in ``.cache/images/<doc_id>/``.
+watermarks/stencils, and caches results in
+``$PATRA_DARPAN_CACHE/.build~/images/<doc_id>/``.
 
-For native PDFs: extracts embedded JPEG/PNG figures, names them
-``p<page>_fig<N>.<ext>``.
+For native PDFs: extracts embedded JPEG/PNG figures, replaces a PNG with a
+lossless WebP when the WebP is smaller, and names them ``p<page>_fig<N>.<ext>``.
 
-For scanned PDFs: renders pages to PNG via ``pdftoppm`` and names
-them ``p<page>_page.png``.
+For scanned PDFs: renders pages via ``pdftoppm`` and uses a lossless WebP
+instead of the PNG when it is smaller, naming them ``p<page>_page.<ext>``.
+PNG remains the selected file when WebP is unavailable, fails, or is larger.
 
-The cache is content-addressed by PDF SHA-256.  Re-extraction is
-skipped if the PDF hasn't changed.
+The cache is content-addressed by PDF SHA-256 and image-format version.
+Re-extraction is skipped only when both match.
 
 Usage::
 
@@ -27,19 +29,105 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
+import tempfile
+import warnings
 from pathlib import Path
 from typing import Any
 
-from lib.config import PROJECT_ROOT
+from lib.config import DECODE_IMAGE_CACHE_ROOT
 
 
-_CACHE_ROOT = PROJECT_ROOT / ".cache" / "images"
+_CACHE_ROOT = DECODE_IMAGE_CACHE_ROOT
+_IMAGE_FORMAT_VERSION = "webp-lossless-exact-v1"
+_WARNED_IMAGE_MESSAGES: set[str] = set()
 
 # Extensions that pdfimages -j produces for real images (not stencils)
 _REAL_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".jp2"}
+
+
+def _image_format_version() -> str:
+    """Return the image cache version, including the available encoder."""
+    cwebp = shutil.which("cwebp")
+    if not cwebp:
+        return f"{_IMAGE_FORMAT_VERSION}:png-fallback"
+    try:
+        result = subprocess.run(
+            [cwebp, "-version"], capture_output=True, text=True, check=False
+        )
+    except OSError:
+        return f"{_IMAGE_FORMAT_VERSION}:png-fallback"
+    if result.returncode != 0:
+        return f"{_IMAGE_FORMAT_VERSION}:png-fallback"
+    output = (result.stdout or result.stderr).strip()
+    version = output.splitlines()[0].strip() if output else "unknown"
+    return f"{_IMAGE_FORMAT_VERSION}:cwebp-{version}"
+
+
+def _warn_image_once(message: str) -> None:
+    if message not in _WARNED_IMAGE_MESSAGES:
+        _WARNED_IMAGE_MESSAGES.add(message)
+        warnings.warn(message, RuntimeWarning, stacklevel=2)
+
+
+def convert_png_to_webp(png_path: Path, *, remove_source: bool = False) -> Path:
+    """Write exact lossless WebP beside a PNG only when the result is smaller.
+
+    The temporary output is created beside the source so the final rename is
+    atomic. If cwebp is unavailable, fails, or produces a larger file, the PNG
+    remains the selected image. When ``remove_source`` is true, remove the PNG
+    only after the smaller WebP has been installed successfully.
+    """
+    if png_path.suffix.lower() != ".png":
+        return png_path
+    cwebp = shutil.which("cwebp")
+    if not cwebp:
+        _warn_image_once("cwebp is unavailable; keeping extracted images as PNG.")
+        return png_path
+
+    webp_path = png_path.with_suffix(".webp")
+    fd, temp_name = tempfile.mkstemp(
+        prefix=f".{png_path.stem}.", suffix=".webp", dir=png_path.parent
+    )
+    os.close(fd)
+    temp_path = Path(temp_name)
+    temp_path.unlink()
+    try:
+        result = subprocess.run(
+            [
+                cwebp,
+                "-quiet",
+                "-lossless",
+                "-exact",
+                "-m", "6",
+                "-metadata", "all",
+                str(png_path),
+                "-o", str(temp_path),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode != 0 or not temp_path.is_file():
+            detail = result.stderr.strip() or f"exit status {result.returncode}"
+            _warn_image_once(f"cwebp could not convert {png_path.name}; keeping PNG ({detail}).")
+            return png_path
+        if temp_path.stat().st_size >= png_path.stat().st_size:
+            return png_path
+
+        shutil.copystat(png_path, temp_path)
+        os.replace(temp_path, webp_path)
+        if remove_source:
+            png_path.unlink()
+        return webp_path
+    except OSError as exc:
+        _warn_image_once(f"cwebp could not convert {png_path.name}; keeping PNG ({exc}).")
+        return png_path
+    finally:
+        temp_path.unlink(missing_ok=True)
 
 
 def extract_images(
@@ -54,26 +142,33 @@ def extract_images(
     Returns an updated image inventory with ``cached_path`` set for
     each extracted image.
 
-    Skips extraction if the cache already has images for this doc_id
-    with a matching PDF SHA-256.
+    Skips extraction if the cache has a matching PDF SHA-256 and image
+    format version.
     """
     cache_dir = _CACHE_ROOT / doc_id
     manifest_path = cache_dir / "_manifest.json"
+    image_format_version = _image_format_version()
+    preserve_existing_images = False
 
     # Check if already cached for this PDF content
     if manifest_path.exists():
         try:
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             if manifest.get("pdf_sha256") == pdf_sha256:
-                return _load_cached_inventory(cache_dir, images_jsonl)
+                if manifest.get("image_format_version") == image_format_version:
+                    return _load_cached_inventory(cache_dir, images_jsonl)
+                # Old run directories symlink to this cache and may still link
+                # to PNGs. Keep their sources when only the image format changes.
+                preserve_existing_images = True
         except (json.JSONDecodeError, KeyError):
             pass
 
     # Fresh extraction
     cache_dir.mkdir(parents=True, exist_ok=True)
     # Clean previous cache for this doc
-    for old in cache_dir.glob("p*"):
-        old.unlink()
+    if not preserve_existing_images:
+        for old in cache_dir.glob("p*"):
+            old.unlink()
 
     if not shutil.which("pdfimages"):
         return images_jsonl
@@ -91,7 +186,14 @@ def extract_images(
 
     # Write manifest
     manifest_path.write_text(
-        json.dumps({"doc_id": doc_id, "pdf_sha256": pdf_sha256}, ensure_ascii=False) + "\n",
+        json.dumps(
+            {
+                "doc_id": doc_id,
+                "pdf_sha256": pdf_sha256,
+                "image_format_version": image_format_version,
+            },
+            ensure_ascii=False,
+        ) + "\n",
         encoding="utf-8",
     )
 
@@ -191,6 +293,8 @@ def _extract_native_figures(
             dest_name = f"p{page:02d}_fig{fig_idx:02d}{ext_file.suffix.lower()}"
             dest_path = cache_dir / dest_name
             shutil.copy2(ext_file, dest_path)
+            if dest_path.suffix.lower() == ".png":
+                convert_png_to_webp(dest_path, remove_source=True)
 
 
 def _extract_scanned_pages(
@@ -199,7 +303,7 @@ def _extract_scanned_pages(
     cache_dir: Path,
     images_jsonl: list[dict[str, Any]],
 ) -> None:
-    """For scanned PDFs, render each page to PNG."""
+    """Render scanned pages, then prefer lossless WebP when it is smaller."""
     if not shutil.which("pdftoppm"):
         return
 
@@ -225,7 +329,9 @@ def _extract_scanned_pages(
         candidates = sorted(cache_dir.glob(f"p{page:02d}_page-*.png"))
         if candidates:
             # Rename to clean name
-            candidates[0].rename(cache_dir / f"p{page:02d}_page.png")
+            page_png = cache_dir / f"p{page:02d}_page.png"
+            candidates[0].rename(page_png)
+            convert_png_to_webp(page_png, remove_source=True)
 
 
 def _load_cached_inventory(
@@ -233,14 +339,18 @@ def _load_cached_inventory(
     images_jsonl: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
     """Return the image inventory with cached_path filled in."""
-    cached_files = {f.name: f for f in cache_dir.iterdir() if not f.name.startswith("_")}
+    cached_files = sorted(
+        (f for f in cache_dir.iterdir() if not f.name.startswith("_")),
+        key=lambda path: _image_sort_key(path.name),
+    )
 
     updated = []
     for img in images_jsonl:
         img = dict(img)  # copy
         page = img.get("page_number", 0)
         # Try to find a matching cached file for this page
-        for name, path in cached_files.items():
+        for path in cached_files:
+            name = path.name
             if name.startswith(f"p{page:02d}_"):
                 img["cached_path"] = str(path)
                 img["cached_name"] = name
@@ -261,7 +371,7 @@ def replace_figure_placeholders(
     """Replace figure-N-placeholder with actual image paths.
 
     Matches ``(figure-N-placeholder)`` in Markdown image syntax and
-    replaces with ``(images/p<page>_fig<N>.jpg)`` based on the
+    replaces with ``(images/p<page>_fig<N>.<ext>)`` based on the
     figure-meta annotation that follows.  If Gemini supplies a printed
     article page number instead of counted PDF page number, infer the
     offset from the current page chunk and flag the correction inline.
@@ -381,11 +491,13 @@ def _collapse_repeated_page_render_links(lines: list[str]) -> list[str]:
     """Render each page fallback image once, keeping earlier captions as comments.
 
     Page-render fallback is intentionally coarse. If a page has many figures,
-    repeating the same full-page PNG for every placeholder makes rendered
+    repeating the same full-page raster for every placeholder makes rendered
     Markdown noisy. Keep the last occurrence visible and tag earlier ones as
     processed.
     """
-    page_link_pattern = re.compile(r"^!\[([^\]]*)\]\((images/p\d+_page\.png)\)$")
+    page_link_pattern = re.compile(
+        r"^!\[([^\]]*)\]\((images/p\d+_page\.(?:png|webp))\)$"
+    )
     occurrences: dict[str, list[int]] = {}
     for index, line in enumerate(lines):
         match = page_link_pattern.match(line.strip())
@@ -422,20 +534,24 @@ def _figure_id_from_line(line: str) -> str | None:
     return match.group(1).rstrip("-")
 
 
-def _image_sort_key(name: str) -> tuple[int, int, str]:
+def _image_sort_key(name: str) -> tuple[int, int, int, str]:
     page_match = re.match(r"p(\d+)_", name)
     page = int(page_match.group(1)) if page_match else 0
     fig_match = re.search(r"_fig(\d+)", name)
     fig = int(fig_match.group(1)) if fig_match else 0
-    return page, fig, name
+    extension_priority = 0 if Path(name).suffix.lower() == ".webp" else 1
+    return page, fig, extension_priority, name
 
 
 def _ensure_page_render(pdf_path: Path, cache_dir: Path, page: int) -> Path | None:
     if page < 1 or not pdf_path.exists() or not shutil.which("pdftoppm"):
         return None
+    webp_dest = cache_dir / f"p{page:02d}_page.webp"
+    if webp_dest.exists():
+        return webp_dest
     dest = cache_dir / f"p{page:02d}_page.png"
     if dest.exists():
-        return dest
+        return convert_png_to_webp(dest, remove_source=True)
     prefix = cache_dir / f"p{page:02d}_page"
     subprocess.run(
         [
@@ -454,7 +570,7 @@ def _ensure_page_render(pdf_path: Path, cache_dir: Path, page: int) -> Path | No
     if not candidates:
         return None
     candidates[0].rename(dest)
-    return dest
+    return convert_png_to_webp(dest, remove_source=True)
 
 
 def _find_page_from_meta(lines: list[str], img_line: int) -> int | None:

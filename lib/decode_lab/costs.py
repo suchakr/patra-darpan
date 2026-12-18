@@ -14,11 +14,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterable
 
-from lib.config import PROJECT_ROOT
+from lib.config import CACHE_ROOT, PROJECT_ROOT
 
 
 PRICING_SOURCE_URL = "https://ai.google.dev/gemini-api/docs/pricing"
-PRICING_TABLE_VERSION = "2026-09-19"
+PRICING_TABLE_VERSION = "2026-10-21"
 HISTORY_COLUMNS = [
     "run_id",
     "started_at",
@@ -46,6 +46,26 @@ HISTORY_COLUMNS = [
 # provider pricing changes. The active 3-flash preview path is included along
 # with the two older presets still exposed by the CLI.
 _PRICING: dict[tuple[str, str], dict[str, float]] = {
+    ("gemini-3.8-flash", "standard"): {
+        "input_usd_per_million": 0.75,
+        "output_usd_per_million": 3.75,
+        "cached_input_usd_per_million": 0.075,
+    },
+    ("gemini-3.8-flash", "flex"): {
+        "input_usd_per_million": 0.375,
+        "output_usd_per_million": 1.875,
+        "cached_input_usd_per_million": 0.0375,
+    },
+    ("gemini-4-argon", "standard"): {
+        "input_usd_per_million": 2.0,
+        "output_usd_per_million": 10.0,
+        "cached_input_usd_per_million": 0.10,
+    },
+    ("gemini-4-argon", "flex"): {
+        "input_usd_per_million": 1.0,
+        "output_usd_per_million": 5.0,
+        "cached_input_usd_per_million": 0.05,
+    },
     ("gemini-3-flash-preview", "standard"): {
         "input_usd_per_million": 0.50,
         "output_usd_per_million": 3.00,
@@ -217,22 +237,27 @@ def summarize_fallbacks(fallbacks: Iterable[dict[str, Any]]) -> dict[str, Any]:
         if row.get("fallback_type") == "gemini_pdf_extract"
     ]
     api_rows = [row for row in rows if not row.get("cache_hit")]
-    successful_api_rows = [row for row in api_rows if row.get("status") != "failure"]
     cache_hits = [row for row in rows if row.get("cache_hit")]
     failed = [row for row in rows if row.get("status") == "failure"]
-    usage_rows = [row for row in successful_api_rows if row.get("usage")]
-    cost_rows = [
-        row for row in successful_api_rows if row.get("estimated_cost_usd") is not None
-    ]
+    usage_rows = [row for row in api_rows if row.get("usage")]
+    cost_rows = [row for row in api_rows if row.get("estimated_cost_usd") is not None]
+    api_attempts = sum(int(row.get("attempt_count") or 1) for row in api_rows)
     known_cost = round(sum(float(row["estimated_cost_usd"]) for row in cost_rows), 8)
-    missing_usage = len(successful_api_rows) - len(usage_rows)
-    missing_cost = len(successful_api_rows) - len(cost_rows)
+    recorded_usage_attempts = sum(
+        int(row.get("usage_attempt_count", bool(row.get("usage")))) for row in api_rows
+    )
+    recorded_cost_attempts = sum(
+        int(row.get("cost_attempt_count", row.get("estimated_cost_usd") is not None))
+        for row in api_rows
+    )
+    missing_usage = max(api_attempts - recorded_usage_attempts, 0)
+    missing_cost = max(api_attempts - recorded_cost_attempts, 0)
 
     if not rows:
         cost_status = "not_applicable"
     elif not api_rows:
         cost_status = "cache_only" if cache_hits else "unknown"
-    elif failed or missing_cost:
+    elif missing_cost or missing_usage:
         cost_status = "partial" if cost_rows else "unknown"
     else:
         cost_status = "estimated"
@@ -245,16 +270,22 @@ def summarize_fallbacks(fallbacks: Iterable[dict[str, Any]]) -> dict[str, Any]:
         "status": cost_status,
         "currency": "USD",
         "gemini_calls": len(rows),
-        "api_calls": len(api_rows),
+        "api_calls": api_attempts,
         "cache_hits": len(cache_hits),
         "failed_calls": len(failed),
-        "usage_records": len(usage_rows),
+        "failed_api_attempts": sum(
+            int(row.get("failed_attempt_count", row.get("attempt_count", 1)))
+            for row in api_rows
+        ),
+        "usage_records": recorded_usage_attempts,
         "usage_missing_calls": missing_usage,
         "recorded_input_tokens": recorded_input_tokens,
         "recorded_cached_input_tokens": recorded_cached_input_tokens,
         "recorded_output_tokens": recorded_output_tokens,
         "recorded_thinking_tokens": recorded_thinking_tokens,
-        "estimated_cost_usd": known_cost if not missing_cost and not failed else None,
+        "estimated_cost_usd": (
+            None if not rows else known_cost if not missing_cost else None
+        ),
         "known_estimated_cost_usd": known_cost,
         "api_elapsed_seconds": round(
             sum(float(row.get("elapsed_seconds") or 0) for row in api_rows), 3
@@ -311,12 +342,22 @@ def _read_jsonl(path: Path) -> list[dict[str, Any]]:
 def write_run_history(run_root: Path, output_path: Path) -> None:
     """Regenerate a compact history view from all run manifests."""
     rows: list[dict[str, Any]] = []
-    for manifest_path in sorted(run_root.glob("*/run-manifest.json")):
+    manifests = [*run_root.glob("*/run-manifest.json"),
+                 *run_root.glob("*/sweeps/*/run-manifest.json")]
+    seen_evidence: set[str] = set()
+    for manifest_path in sorted(manifests):
         manifest = _read_json(manifest_path)
         if manifest is None:
             continue
         run_dir = manifest_path.parent
-        fallback_summary = summarize_fallbacks(_read_jsonl(run_dir / "fallbacks.jsonl"))
+        fallback_rows = _read_jsonl(run_dir / "fallbacks.jsonl")
+        # Older composites copied their source's paid sweeps verbatim. Count
+        # identical run/evidence once, without collapsing distinct executions.
+        evidence = json.dumps([manifest, fallback_rows], sort_keys=True)
+        if evidence in seen_evidence:
+            continue
+        seen_evidence.add(evidence)
+        fallback_summary = summarize_fallbacks(fallback_rows)
         summary = manifest.get("cost_summary")
         if not isinstance(summary, dict):
             summary = fallback_summary
@@ -347,7 +388,7 @@ def write_run_history(run_root: Path, output_path: Path) -> None:
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with output_path.open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=HISTORY_COLUMNS, delimiter="\t")
+        writer = csv.DictWriter(handle, fieldnames=HISTORY_COLUMNS, delimiter="\t", lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
 
@@ -355,6 +396,9 @@ def write_run_history(run_root: Path, output_path: Path) -> None:
 def _display_run_dir(run_dir: Path) -> str:
     """Keep the committed history projection portable across checkouts."""
     try:
-        return str(run_dir.resolve().relative_to(PROJECT_ROOT.resolve()))
+        return str(run_dir.resolve().relative_to(CACHE_ROOT.resolve()))
     except ValueError:
-        return str(run_dir)
+        try:
+            return str(run_dir.resolve().relative_to(PROJECT_ROOT.resolve()))
+        except ValueError:
+            return str(run_dir)
