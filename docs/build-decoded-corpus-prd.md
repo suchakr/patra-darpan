@@ -12,10 +12,10 @@ directory.
 
 ## Background
 
-Current Decode Lab output lives under:
+Current Decode Lab output lives under the shared cache:
 
 ```text
-.build~/decode-lab/<run-id>/by-doc/<doc-id>/document.md
+$PATRA_DARPAN_CACHE/.build~/decode-lab/<run-id>/by-doc/<doc-id>/document.md
 ```
 
 This served exploration well, but it is not a stable application contract:
@@ -28,20 +28,22 @@ This served exploration well, but it is not a stable application contract:
 
 ## Decision Summary
 
-- Durable artifact root: `decoded-corpus/`.
-- Decode Lab run root remains `.build~/decode-lab/`.
+- Durable artifact root: `$PATRA_DARPAN_CACHE/decoded-corpus/`.
+- Decode Lab run root: `$PATRA_DARPAN_CACHE/.build~/decode-lab/`.
 - Source corpus remains `corpus/`.
-- `decoded-corpus/` is not tracked in git initially.
-- Media is copied into the durable artifact, not symlinked to `.cache/`.
-- Web does not read directly from `decoded-corpus/`; it consumes later
+- The shared generated cache is not tracked in git.
+- Media is copied into the durable artifact, not symlinked to the decode cache.
+- Web does not read directly from the shared `decoded-corpus/`; it consumes later
   projections.
+- The retrieval SQLite catalog remains in the main checkout's `.build~/` and is
+  intentionally not part of the shared decode cache.
 - One canonical decoded artifact per `doc_id` at first.
 - First priority corpus: `astro-math-indic`.
 
 ## Directory Contract
 
 ```text
-decoded-corpus/
+$PATRA_DARPAN_CACHE/decoded-corpus/
   README.md
   manifest.jsonl
   audit.md
@@ -50,7 +52,7 @@ decoded-corpus/
       document.md
       manifest.json
       quality.json
-      source.pdf -> ../../../corpus/...
+      source.pdf -> the main checkout's corpus/...
       media/
         p0007_fig01.jpg
         p0008_fig02.jpg
@@ -86,9 +88,9 @@ Decode Lab outputs.
 
 Default behavior:
 
-- Read `.build~/decode-lab/<run-id>/by-doc/<doc-id>/document.md`.
-- Copy `document.md` into `decoded-corpus/by-doc/<doc-id>/`.
-- Copy media into `decoded-corpus/by-doc/<doc-id>/media/`.
+- Read `$PATRA_DARPAN_CACHE/.build~/decode-lab/<run-id>/by-doc/<doc-id>/document.md`.
+- Copy `document.md` into `$PATRA_DARPAN_CACHE/decoded-corpus/by-doc/<doc-id>/`.
+- Copy media into `$PATRA_DARPAN_CACHE/decoded-corpus/by-doc/<doc-id>/media/`.
 - Create a `source.pdf` symlink to the original corpus PDF.
 - Write per-doc `manifest.json`.
 - Write per-doc `quality.json`.
@@ -224,12 +226,12 @@ Implemented runner behavior:
 
 Disk duplication is acceptable at first:
 
-- `.cache/gemini/` stores API responses.
-- `.cache/images/` stores reusable extracted images.
-- `.build~/decode-lab/` stores run evidence.
-- `decoded-corpus/` stores durable generated corpus output.
+- `$PATRA_DARPAN_CACHE/.build~/gemini/` stores API responses.
+- `$PATRA_DARPAN_CACHE/.build~/images/` stores reusable extracted images.
+- `$PATRA_DARPAN_CACHE/.build~/decode-lab/` stores run evidence.
+- `$PATRA_DARPAN_CACHE/decoded-corpus/` stores durable generated corpus output.
 
-Do not make `.build~` or `.cache` link back to `decoded-corpus/`. Those
+Do not make shared cache directories link back to `decoded-corpus/`. Those
 directories should remain disposable. The durable corpus should survive cache
 cleanup and run cleanup.
 
@@ -249,7 +251,7 @@ artifacts.
    `--batch-size`.
 3. Implement `scripts/build_decoded_corpus.py`.
 4. Build already-good `astro-math-indic-10`.
-5. Inspect `decoded-corpus/` manually.
+5. Inspect `$PATRA_DARPAN_CACHE/decoded-corpus/` manually.
 6. Generate, decode, and build `astro-math-indic-50`.
 7. Decide whether `decoded-corpus/` should remain untracked, partly tracked, or
    externally stored after the 50-doc/full astro-math-indic experience.

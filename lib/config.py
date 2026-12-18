@@ -6,6 +6,32 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
+
+def resolve_patra_darpan_cache_root(project_root: Path | None = None) -> Path:
+    """Resolve the shared generated-data root used by Decode Lab.
+
+    ``PATRA_DARPAN_CACHE`` is the preferred override.  The longer
+    ``PATRA_DARPAN_CACHE_ROOT`` name is accepted as a compatibility alias.
+    With no override, all linked worktrees of the repository use the sibling
+    cache directory next to the primary checkout.
+    """
+    if project_root is None:
+        project_root = PROJECT_ROOT
+
+    configured = os.getenv("PATRA_DARPAN_CACHE") or os.getenv("PATRA_DARPAN_CACHE_ROOT")
+    if configured:
+        return Path(configured).expanduser().resolve()
+    return (project_root.parent / "patra-darpan-cache").resolve()
+
+
+CACHE_ROOT = resolve_patra_darpan_cache_root()
+DECODED_CORPUS_ROOT = CACHE_ROOT / "decoded-corpus"
+DECODE_BUILD_ROOT = CACHE_ROOT / ".build~"
+DECODE_LAB_ROOT = DECODE_BUILD_ROOT / "decode-lab"
+DECODE_IMAGE_CACHE_ROOT = DECODE_BUILD_ROOT / "images"
+DECODE_GEMINI_CACHE_ROOT = DECODE_BUILD_ROOT / "gemini"
+PDF_PROFILE_TOKEN_CACHE_ROOT = DECODE_BUILD_ROOT / "pdf-profile-token-count"
+
 CORPUS_DIR = PROJECT_ROOT / "corpus"
 
 BUILD_DIR = PROJECT_ROOT / ".build~"

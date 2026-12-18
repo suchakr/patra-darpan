@@ -17,7 +17,13 @@ from typing import Any
 
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_DECODED_ROOT = ROOT / "decoded-corpus"
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from lib.config import DECODED_CORPUS_ROOT
+
+
+DEFAULT_DECODED_ROOT = DECODED_CORPUS_ROOT
 DEFAULT_OUTPUT = ROOT / "web" / "assets" / "data" / "search-corpus.json"
 DEFAULT_SMOKE_REPORT = ROOT / "reports" / "search-smoke.md"
 DEFAULT_SET_DIR = ROOT / "decode-lab" / "sets"
@@ -100,7 +106,7 @@ def parse_args() -> argparse.Namespace:
         "--decoded-root",
         type=Path,
         default=DEFAULT_DECODED_ROOT,
-        help="Decoded corpus root. Default: decoded-corpus/.",
+        help="Decoded corpus root. Default: $PATRA_DARPAN_CACHE/decoded-corpus/.",
     )
     parser.add_argument(
         "--set-dir",
@@ -396,7 +402,15 @@ def extract_attachments(
 
             suffix = Path(media_ref).suffix.lower()
             source_path = doc_root / media_ref
-            source_display = source_path.relative_to(ROOT).as_posix() if source_path.exists() else media_ref
+            if source_path.exists():
+                try:
+                    source_display = source_path.relative_to(ROOT).as_posix()
+                except ValueError:
+                    # Keep the artifact portable when decoded-corpus lives in
+                    # the shared cache outside this checkout.
+                    source_display = (Path("decoded-corpus") / "by-doc" / doc_id / media_ref).as_posix()
+            else:
+                source_display = media_ref
             if suffix in {".jpg", ".jpeg"}:
                 web_path = None
                 if media_mode == "figures":
@@ -720,7 +734,11 @@ def main() -> int:
         "schema_version": "search-corpus.v0.1",
         "metadata": {
             "generated_at": generated_at,
-            "decoded_root": str(decoded_root),
+            "decoded_root": (
+                "$PATRA_DARPAN_CACHE/decoded-corpus"
+                if decoded_root == DEFAULT_DECODED_ROOT.resolve()
+                else str(decoded_root)
+            ),
             "selected_sets": args.sets or ([] if args.doc_ids or args.all_decoded else ["audit-set"]),
             "selected_doc_ids": args.doc_ids,
             "all_decoded": bool(args.all_decoded),

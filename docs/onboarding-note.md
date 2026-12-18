@@ -10,12 +10,18 @@ It should not become a full progress journal.
 
 - Source PDFs live under the local corpus and are profiled into SQLite-backed
   metadata and reports.
-- Decode Lab runs in `.build~/decode-lab/<run-id>/` are the working evidence
-  layer for extraction, assembly, and repair.
-- Accepted run output is materialized into `decoded-corpus/` via
+- Decode Lab runs in the shared cache at
+  `$PATRA_DARPAN_CACHE/.build~/decode-lab/<run-id>/` are the working evidence
+  layer for extraction, assembly, and repair. The default cache is the sibling
+  `/Users/sunder/projects/patra-darpan-cache/`; set `PATRA_DARPAN_CACHE` to
+  override it.
+- Accepted run output is materialized into
+  `$PATRA_DARPAN_CACHE/decoded-corpus/` via
   `scripts/build_decoded_corpus.py`.
-- `decoded-corpus/` is the durable generated artifact that downstream indexing,
+- The shared `decoded-corpus/` is the durable generated artifact that downstream indexing,
   review, and search experiments should consume.
+- The main checkout's `.build~/` remains local machine state for the retrieval
+  SQLite catalog and other main-local build outputs.
 - Search Lab is the current lightweight retrieval surface at
   `web/search-lab.html`, backed by `web/assets/data/search-corpus.json` and the
   shared lexical engine in `web/assets/js/search-core.js`.
@@ -32,10 +38,11 @@ It should not become a full progress journal.
 
 - Use `uv run python ...` for project Python commands; do not default to system
   `python3` for repo workflows.
-- Treat `decoded-corpus/` as generated durable output, rebuilt from accepted
+- Treat `$PATRA_DARPAN_CACHE/decoded-corpus/` as generated durable output, rebuilt from accepted
   runs rather than hand-edited source.
 - Use `scratch~/` for disposable probes and experiment artifacts.
-- Use `.build~/` for generated run evidence and intermediate outputs.
+- Use `$PATRA_DARPAN_CACHE/.build~/` for Decode Lab run evidence and decode
+  intermediate outputs; use the checkout's `.build~/` for main-local build state.
 - Current recommended extractor for corpus-scale Decode Lab work is
   `gemini:3-flash-med`; HIGH thinking remains available for hard documents.
 
@@ -53,12 +60,12 @@ It should not become a full progress journal.
 - `decode-lab/sets/` — tracked campaign-set definitions
 - `scripts/` — CLI entry points and build utilities
 - `lib/decode_lab/` — Decode Lab implementation
-- `decoded-corpus/` — durable generated corpus output
+- `$PATRA_DARPAN_CACHE/decoded-corpus/` — durable generated corpus output
 - `tools/audit-decoder/` — local PDF/Markdown review UI
 - `tools/search-lab/` — local CLI/TUI retrieval validator
 - `web/` — static browser retrieval/demo surfaces
 - `scratch~/` — disposable experiments
-- `.build~/` — generated run evidence
+- `$PATRA_DARPAN_CACHE/.build~/decode-lab/` — generated Decode Lab run evidence
 
 ### Current accepted / rejected paths
 
@@ -126,14 +133,18 @@ What is now in place:
 - Gemini response cache identity has been changed so `service_tier` is
   metadata, not semantic identity. New lookups first use the tierless cache key,
   then lazily promote legacy `standard`/`flex` cache hits.
-- A durable generated artifact path now exists: `decoded-corpus/`. It is ignored
-  by git and built from accepted Decode Lab runs with
+- A durable generated artifact path now exists at
+  `$PATRA_DARPAN_CACHE/decoded-corpus/`. It is ignored by git and built from
+  accepted Decode Lab runs with
   `scripts/build_decoded_corpus.py`.
-- Current local `decoded-corpus/` contains 43 documents: 42 `ok`, 1 `warning`.
-  The warning is `Vol28_1_2_SCKak` with one failed-chunk error in its
-  `quality.json`.
+- The shared cache currently contains 120 decoded documents, and the generated
+  Search Lab projection is built from that cache; all 120 top-level manifest
+  rows currently report `ok`.
+- The older 43-document checkpoint listed `Vol28_1_2_SCKak` with one
+  failed-chunk warning; treat that note as historical and inspect the current
+  shared-cache `quality.json` before relying on it.
 - A local manual review workbench exists under `tools/audit-decoder/`. It reads
-  `decoded-corpus/manifest.jsonl`, shows PDF and Markdown side by side, stores
+  `$PATRA_DARPAN_CACHE/decoded-corpus/manifest.jsonl`, shows PDF and Markdown side by side, stores
   local review state under `tools/audit-decoder/.state/`, and can export review
   notes to `reports/`.
 - Campaign set generation is available:
@@ -205,7 +216,7 @@ Current caveats:
 - `subject/category` are projection-time enrichment from `exports/index.tsv`,
   not first-class SQLite columns. For campaign set generation today, join
   `exports/index.tsv` to `primary_pdf_profiles`.
-- `decoded-corpus/` is local generated output, not tracked source. Its current
+- `$PATRA_DARPAN_CACHE/decoded-corpus/` is local generated output, not tracked source. Its current
   status is useful for review, but it should be rebuilt from runs rather than
   hand-edited.
 - `tools/audit-decoder/` is a local workbench only. It is deliberately outside
@@ -344,7 +355,7 @@ Two cases:
 - **Scanned PDFs**: every page IS the image. The rendered page scan
   becomes the figure image. Caption tells the reader where to look.
 
-Image cache: `.cache/images/<doc_id>/p07_fig01.jpg`. Extracted once per
+Image cache: `$PATRA_DARPAN_CACHE/.build~/images/<doc_id>/p07_fig01.jpg`. Extracted once per
 PDF, shared across all runs. Run directories symlink to the cache.
 
 ### Step 6: Assembly
@@ -476,13 +487,14 @@ python3 tools/audit-decoder/server.py
 uv run python scripts/run_decode_lab.py --help
 ```
 
-Exploration/run output lands in `.build~/decode-lab/<run_id>/`. Each doc gets:
+Exploration/run output lands in `$PATRA_DARPAN_CACHE/.build~/decode-lab/<run_id>/`. Each doc gets:
 - `document.md` — the readable Markdown (what you want to look at)
 - `fallbacks/` — raw Gemini outputs and cleaned versions
 - `review.md` — diagnostic summary
 - `pages/` — per-page pdftotext baseline
 
-Accepted run output is materialized into `decoded-corpus/by-doc/<doc_id>/`.
+Accepted run output is materialized into
+`$PATRA_DARPAN_CACHE/decoded-corpus/by-doc/<doc_id>/`.
 Each built doc gets:
 - `document.md` — canonical readable Markdown for downstream consumers
 - `manifest.json` — provenance, source PDF, run ID, extractor, hashes, media
@@ -522,7 +534,7 @@ docs/
 
 1. Continue `astro-math-indic-digital` and `astro-math-indic-raster` through
    `gemini:3-flash-med --tier flex` in `--batch-size` chunks.
-2. Rebuild `decoded-corpus/` from accepted run output after each batch and
+2. Rebuild `$PATRA_DARPAN_CACHE/decoded-corpus/` from accepted run output after each batch and
    review it with `tools/audit-decoder/`.
 3. Investigate and repair the current decoded-corpus warning:
    `Vol28_1_2_SCKak` has one failed-chunk error.

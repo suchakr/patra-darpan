@@ -64,6 +64,11 @@ Legacy scripts still exist in the repo, but the intended authority flow is now:
   legacy comparison fixtures
 - `.build~/`
   generated machine state, including the SQLite corpus build
+- `../patra-darpan-cache/`
+  shared generated Decode Lab state for all linked worktrees. It contains
+  `decoded-corpus/` and Decode Lab caches by default; set `PATRA_DARPAN_CACHE`
+  to override it. The retrieval SQLite catalog remains in this checkout's
+  `.build~/`.
 - `scratch~/`
   untracked helpers and one-offs
 - `web/`

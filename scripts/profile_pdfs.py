@@ -19,13 +19,18 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from lib.config import BUILD_DIR, REPORTS_DIR, SQLITE_PATH, resolve_shared_asset_root
+from lib.config import (
+    BUILD_DIR,
+    PDF_PROFILE_TOKEN_CACHE_ROOT,
+    REPORTS_DIR,
+    SQLITE_PATH,
+    resolve_shared_asset_root,
+)
 from lib.decode_lab.campaign_sets import list_campaign_sets, read_campaign_set
 
 
 PROFILE_VERSION = "pdf_profile.v1"
-CACHE_ROOT = PROJECT_ROOT / ".cache" / "pdf-profiles"
-TOKEN_CACHE_DIR = CACHE_ROOT / "gemini-token-count"
+TOKEN_CACHE_DIR = PDF_PROFILE_TOKEN_CACHE_ROOT
 CONTEXT_CACHE_TOKEN_THRESHOLD = 32_768
 PAGE_TEXT_MIN_CHARS = 25
 
