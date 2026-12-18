@@ -85,6 +85,30 @@ INDEX_ENRICHMENT_FALLBACKS: dict[
         "link",
     ): {"subject": "Math", "category": "Indic"},
     (
+        "SwarajyaMag",
+        "Be Everyone’s Pupil: An Eleventh-Century Kashmir Poet On What Makes A Student",
+        "https://swarajyamag.com/ideas/be-everyones-pupil-an-eleventh-century-kashmir-poet-on-what-makes-a-student",
+        "link",
+    ): {"subject": "Culture", "category": "Indic"},
+    (
+        "The Week",
+        "The princess who beat the deepfake: Knowledge first, the blink later",
+        "https://www.theweek.in/news/sci-tech/2026/12/03/mythology-of-deepfakes-nala-damayanti.html",
+        "link",
+    ): {"subject": "Culture", "category": "Indic"},
+    (
+        "The Week",
+        "The swindlers who never lied",
+        "https://www.theweek.in/news/biz-tech/2026/11/25/sebi-whatsapp-investment-fraud-warning.html",
+        "link",
+    ): {"subject": "Culture", "category": "Indic"},
+    (
+        "SwarajyaMag",
+        "India Spoke Of ‘Deshabhasha’ Long Before ‘Mother Tongue’ Came Along",
+        "https://swarajyamag.com/ideas/india-spoke-of-deabh-long-before-mother-tongue-came-along",
+        "link",
+    ): {"subject": "Culture", "category": "Indic"},
+    (
         "The Atharva Forum",
         "Why Retell a Story Everyone Knows?",
         "https://zenodo.org/records/21870633/files/Why_Retell_a_Story_Everyone_Knows.pdf?download=1",
@@ -212,6 +236,8 @@ def _source_label(source_type: str, remote_url: str) -> str:
         host = urlparse(remote_url).netloc.lower()
         if "swarajyamag.com" in host:
             return "swarajya"
+        if "theweek.in" in host:
+            return "theweek"
         if "atharvaforum.substack.com" in host:
             return "atharvaforum"
         if "techvaidyaglobal.com" in host:

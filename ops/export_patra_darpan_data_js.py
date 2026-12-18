@@ -32,7 +32,7 @@ CORPUS_ROOT = resolve_shared_asset_root()
 CORPUS_IJHS = CORPUS_ROOT / "ijhs"
 CORPUS_OTHER = CORPUS_ROOT / "other"
 
-ARTICLE_SOURCES = {"atharvaforum", "swarajya", "techvaidya"}
+ARTICLE_SOURCES = {"atharvaforum", "swarajya", "techvaidya", "theweek"}
 ARTICLE_JOURNALS = {
     "AJPEM",
     "APJEM",
@@ -175,6 +175,7 @@ def build_p60_projection(papers):
                 "source": paper.get("journal", ""),
                 "url": url,
                 "entry_type": paper.get("entry_type", ""),
+                "cahc_authored": True,
                 "content_kind": paper.get("content_kind", "paper"),
                 "_source_index": source_index,
             }

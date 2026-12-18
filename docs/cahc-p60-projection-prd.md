@@ -95,6 +95,7 @@ The projected records should include:
 - `source`
 - `url`
 - `entry_type`
+- `cahc_authored`, always `true` for projected rows
 - `content_kind`, an optional additive display hint
 
 The projection should not persist row numbers. The CAHC renderer should number

@@ -113,10 +113,13 @@ Current root columns:
 - `url`
 - `year`
 - `author`
+- optional trailing `published_on` (`YYYY-MM-DD`)
+- optional trailing `summary`
 
 Working expectation:
 - one row describes one URL-only corpus entry
 - no local PDF is assumed
+- summaries are source metadata; URL-only entries are not fetched into the full-text index
 
 ## Projection Intent
 

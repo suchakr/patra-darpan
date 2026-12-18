@@ -195,6 +195,7 @@ def check_root_inventory(ctx: AuditContext) -> dict[str, Any]:
         ],
         "cahc-pdf-mirrors.tsv": ["source_url", "mirror_url"],
     }
+    optional_trailing_headers = {"curated-links.tsv": ["summary"]}
     issues: list[dict[str, Any]] = []
     summary = {
         "ijhs_rows": len(ctx.root_rows["ijhs.tsv"]),
@@ -207,7 +208,11 @@ def check_root_inventory(ctx: AuditContext) -> dict[str, Any]:
     }
     for name, expected in expected_headers.items():
         actual = ctx.root_headers.get(name, [])
-        if actual != expected:
+        allowed = [expected]
+        optional = optional_trailing_headers.get(name, [])
+        if optional:
+            allowed.append(expected + optional)
+        if actual not in allowed:
             issues.append(
                 _issue(
                     "error",

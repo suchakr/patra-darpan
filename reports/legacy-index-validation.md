@@ -4,7 +4,7 @@
 - legacy path: `/Users/sunder/projects/patra-darpan/reference/legacy/index.tsv`
 
 ## Row Counts
-- exported rows: 2028
+- exported rows: 2032
 - legacy rows: 2005
 
 ## Headers
@@ -13,18 +13,18 @@
 - additive exported fields: ['published_on']
 
 ## Entry Type Counts
-- exported: {'link': 17, 'pdf': 2011}
+- exported: {'link': 21, 'pdf': 2011}
 - legacy: {'pdf': 2000, 'link': 5}
 
 ## Enrichment Coverage
-- exported non-empty `subject`: 2027
+- exported non-empty `subject`: 2031
 - legacy non-empty `subject`: 2005
-- exported non-empty `category`: 2027
+- exported non-empty `category`: 2031
 - legacy non-empty `category`: 2005
 
 ## Keyed Row Presence
 - missing from export by `(journal, paper, url, entry_type)`: 2
-- extra in export by `(journal, paper, url, entry_type)`: 25
+- extra in export by `(journal, paper, url, entry_type)`: 29
 
 ### Missing From Export
 - journal='AJPEM', paper='Śukanāśopadeśa for Project Managers', url='https://cahc.jainuniversity.ac.in/assets/cached_papers/rni/ajpem_2025_sukanasopdesa.pdf', entry_type='pdf'
@@ -45,9 +45,9 @@
 - journal='Saṃskṛta-Bhavitavyam 70.8', paper='सुजयभारतमनः (Sujayabhāratamanaḥ)', url='https://cahc.jainuniversity.ac.in/assets/cached_papers/rni/bhavitavyam_2025_sujayabharatamanah.pdf', entry_type='link'
 - journal='Shodhasamhita X.1', paper='Vāstuvidyā of Garga; Review of the Manuscript Vṛddhagarga Saṁhitā from Nepal', url='https://storage.googleapis.com/cahcblr-pdfs/assets/other/shodhasamhita_2023_vastuvidya_of_garga.pdf', entry_type='pdf'
 - journal='Shodhsamhita XI.2', paper='A Comparative Analysis of the Kaṁsavadha Episode Across Various Purāṇic Texts', url='https://cahc.jainuniversity.ac.in/assets/cached_papers/rni/A_Comparitive_analysis_of_Kamsavadha_episode_in_Puranic_Texts.pdf', entry_type='pdf'
+- journal='SwarajyaMag', paper='Be Everyone’s Pupil: An Eleventh-Century Kashmir Poet On What Makes A Student', url='https://swarajyamag.com/ideas/be-everyones-pupil-an-eleventh-century-kashmir-poet-on-what-makes-a-student', entry_type='link'
 - journal='SwarajyaMag', paper="Can You Mock God? This Sanskrit Poet Did - And That's Worship", url='https://swarajyamag.com/ideas/can-you-mock-god-this-sanskrit-poet-did-and-thats-worship', entry_type='link'
 - journal='SwarajyaMag', paper='Did India Lack Historical Consciousness, Or Is It Just That India Understood Time Differently?', url='https://swarajyamag.com/ideas/did-india-lack-historical-consciousness-or-is-it-just-that-india-understood-time-differently', entry_type='link'
 - journal='SwarajyaMag', paper='How Ancient India Predicted Rains Before The Arrival Of Modern Science', url='https://swarajyamag.com/ideas/how-ancient-india-predicted-rains-before-the-arrogance-of-modern-science', entry_type='link'
+- journal='SwarajyaMag', paper='India Spoke Of ‘Deshabhasha’ Long Before ‘Mother Tongue’ Came Along', url='https://swarajyamag.com/ideas/india-spoke-of-deabh-long-before-mother-tongue-came-along', entry_type='link'
 - journal='SwarajyaMag', paper='Krishna Is Shiva: A Philosophical Secret Hidden in a Sanskrit Poem', url='https://swarajyamag.com/ideas/krishna-is-shiva-a-philosophical-secret-hidden-in-a-sanskrit-poem', entry_type='link'
-- journal='SwarajyaMag', paper='The Proofs Historians Said Indian Mathematics Lacked', url='https://swarajyamag.com/ideas/the-proofs-historians-said-indian-mathematics-lacked', entry_type='link'
-- journal='SwarajyaMag', paper='The Queen Who Wrote The War: Gangādevī And Her Madhurāvijayam', url='https://swarajyamag.com/culture/the-queen-who-wrote-the-war-gangdev-and-her-madhurvijayam', entry_type='link'
