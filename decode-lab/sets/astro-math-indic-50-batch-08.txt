@@ -1,0 +1,18 @@
+# Batch 08: approved continuation, 5 digital + 5 raster; selected 2026-10-23.
+# Excludes the original 50-set, batches 01-07, and all 140 decoded documents.
+# Page-count sanity: 270 physical PDF pages, 9-47 pages per paper.
+# Digital: 34, 47, 14, 14, 9. Raster: 29, 29, 29, 32, 33.
+# Approved 50-page ceiling defers $Ancient_Indian_Astronomy_in_Vedic_Texts (78).
+# Approved Google Gemini: 3 Flash Medium Flex, failed/invalid ranges on 3.8 Standard.
+# USD 3 estimated-cost guard across sweeps; local review only, no Sanchaya upload.
+
+Vol47_4_10_Malaya
+Vol50_2015_2_Art07
+IJHS_60_2_2
+IJHS_58_3_1
+Vol51_2016_1_Art10
+Vol30_2and3and4_2_LCJain
+Vol20-1to4_11_RNRai
+Vol19_2_6_RMercier
+Vol36_3and4_7_ProjectReport
+Vol20-1to4_14_JCBhattacharyya

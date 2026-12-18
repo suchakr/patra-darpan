@@ -10,6 +10,41 @@ The design contract, output schema, and acceptance criteria live in
 [docs/pdf-decoding-lab.md](pdf-decoding-lab.md).  This document is the
 progress companion.
 
+## Shared-cache location (2026-10-06)
+
+Decode Lab generated state is shared across linked worktrees. The default root
+is `/Users/sunder/projects/patra-darpan-cache/`; set `PATRA_DARPAN_CACHE` to
+override it. Run evidence lives under
+`$PATRA_DARPAN_CACHE/.build~/decode-lab/`, reusable decode caches under
+`$PATRA_DARPAN_CACHE/.build~/`, and the durable Markdown corpus under
+`$PATRA_DARPAN_CACHE/decoded-corpus/`. The main checkout's `.build~/` still
+owns the retrieval SQLite catalog and main-local profile run evidence.
+
+## Reviewed batch-07 repair (2026-10-22)
+
+Human review exposed whitespace accepted as successful text and a composite
+whose repair state referenced missing artifacts and acceptance records. The
+integrity gate now verifies raw/cleaned files, provenance hashes, contiguous
+page ranges, and the chunks actually included in `document.md`. Assembly writes
+`chunk-audit.json` and `assembly-manifest.json`; incomplete input produces an
+explicit warning and cannot replace a decoded candidate.
+
+Use `scripts/repair_decode_run.py --help` for the repeatable two-sweep workflow:
+
+```bash
+uv run python scripts/repair_decode_run.py --base-run FLEX_RUN \
+  --repair-run EXISTING_REPAIR_RUN --run-id NEW_COMPOSITE --plan-only
+uv run python scripts/repair_decode_run.py --base-run FLEX_RUN \
+  --repair-run EXISTING_REPAIR_RUN --run-id NEW_COMPOSITE \
+  --extract-missing --max-estimated-cost-usd 1.00
+```
+
+The second command preserves usable base/repair chunks and calls 3.8 Standard
+only for ranges still unusable. Raw and deterministic-postprocess records travel
+together with their files. Original runs remain intact, and every paid sweep
+has separate usage/cost accounting. Human approval remains a separate step.
+Details: [batch-07 repair report](../reports/decode-batch-07-review-repair-20261022.md).
+
 ## Goal
 Produce a Markdown representation of each PDF in the corpus that contains:
 - Prose text blocks (English and Indic, with correct IAST diacritics)
@@ -87,12 +122,22 @@ Extracts figures from PDFs and caches them globally.
 Stencils/watermarks filtered by file type (PBM = stencil, skip).
 For `1.pdf`: 3 figure JPEGs extracted (p07, p08, p10), 12 watermarks skipped.
 
-**Scanned PDFs** (like AKBag): each page rendered to PNG at 150 DPI
-via `pdftoppm`.  For AKBag: 7 page PNGs extracted.
+**Scanned PDFs** (like AKBag): each page rendered at 150 DPI via
+`pdftoppm`; a smaller lossless WebP replaces its cache PNG after conversion
+succeeds. The PNG remains if WebP is unavailable, fails, or is larger. The
+corpus builder exports the WebP and drops any larger PNG copy. JPEG inputs
+remain JPEG. For AKBag: 7 page renders extracted.
 
-Image cache: `.cache/images/<doc_id>/`.  Keyed by doc_id, extracted
-once per PDF content (SHA-256 manifest).  Run directories symlink
+Image cache: `$PATRA_DARPAN_CACHE/.build~/images/<doc_id>/`.  Keyed by doc_id, extracted
+once per PDF content and image-format version (SHA-256 manifest). A changed
+format version triggers re-extraction of old PNG cache entries. Run directories symlink
 `by-doc/<doc_id>/images/` to the cache.  No duplication across runs.
+
+Lossless PNG-to-WebP conversion uses `cwebp` when it is on `PATH`. Existing
+run Markdown and image inventories are updated to WebP before larger cache
+PNGs are pruned; new runs select the WebP from the shared cache. The corpus
+builder keeps PNG output when the encoder is unavailable, fails, or produces
+a larger file.
 
 Gemini prompt produces figure placeholders with metadata:
 ```
@@ -103,7 +148,8 @@ Assembler post-processing replaces placeholders with real cached paths:
 `![caption](images/p07_fig01.jpg)`
 
 Image naming: `p<page>_fig<N>.<ext>` (per-page numbering).
-For scanned pages: `p<page>_page.png`.
+For scanned pages: `p<page>_page.webp` when smaller, otherwise
+`p<page>_page.png`.
 
 If Gemini uses printed article pages in `figure-meta`, assembly now infers the
 printed-to-counted page offset from chunk filenames and page headers. Corrected
@@ -169,9 +215,9 @@ GEMINI_API_KEY=... uv run python scripts/run_decode_lab.py \
 uv run python scripts/run_decode_lab.py --assemble-only --run-id my-run
 
 # Inspect results
-cat .build~/decode-lab/my-run/audit.md
-cat .build~/decode-lab/my-run/by-doc/1/document.md
-ls  .build~/decode-lab/my-run/by-doc/1/images/
+cat "$PATRA_DARPAN_CACHE/.build~/decode-lab/my-run/audit.md"
+cat "$PATRA_DARPAN_CACHE/.build~/decode-lab/my-run/by-doc/1/document.md"
+ls  "$PATRA_DARPAN_CACHE/.build~/decode-lab/my-run/by-doc/1/images/"
 
 # Self-documenting help
 uv run python scripts/run_decode_lab.py --help
@@ -183,8 +229,8 @@ Validated with both `3-flash` (HIGH) and `3-flash-med` (MEDIUM):
 
 | doc_id | Pages | Chunks | Figures extracted | Image cache |
 | --- | --- | --- | --- | --- |
-| `1` | 12 | 3 | 3 JPEGs (Fig 1-3, 628-728KB) | `.cache/images/1/` |
-| `Vol01_1_8_AKBag` | 7 | 2 | 7 page PNGs (scanned) | `.cache/images/Vol01_1_8_AKBag/` |
+| `1` | 12 | 3 | 3 JPEGs (Fig 1-3, 628-728KB) | `$PATRA_DARPAN_CACHE/.build~/images/1/` |
+| `Vol01_1_8_AKBag` | 7 | 2 | 7 page PNGs (scanned) | `$PATRA_DARPAN_CACHE/.build~/images/Vol01_1_8_AKBag/` |
 
 Figure placeholders replaced with real cached paths in `document.md`.
 
@@ -267,7 +313,7 @@ All Gemini calls are disk-cached.  Cache key: SHA-256 of
 is included to differentiate thinking levels on the same model
 (e.g. `3-flash` vs `3-flash-med` on `gemini-3-flash-preview`).
 
-Cache location: `.cache/gemini/<sha256_prefix>.json`.
+Cache location: `$PATRA_DARPAN_CACHE/.build~/gemini/<sha256_prefix>.json`.
 Re-runs with the same config and PDF are free.
 
 ## Cost Tracking Addition (implemented)
@@ -301,7 +347,7 @@ the estimate unknown rather than guessing.
 - `profile_pdfs.py` defaults to all primary PDF assets because profiling is cheap planning infrastructure.
 - SQLite is canonical for PDF profile state: `asset_refs` file facts plus `pdf_profiles`.
 - `reports/pdf-profile.tsv` and `reports/pdf-profile-audit.md` are regenerated projections for humans and agents.
-- `.cache/pdf-profiles/` is only for reusable expensive calls such as Gemini token counts; it is safe to delete.
+- `$PATRA_DARPAN_CACHE/.build~/pdf-profile-token-count/` is only for reusable expensive calls such as Gemini token counts; it is safe to delete.
 - `.build~/pdf-profile-runs/<run_id>/` is optional run evidence/debug output; it is not canonical and not a cache.
 - Gemini token counting is opt-in via `profile_pdfs.py --token-count gemini`.
 - Campaign set generation reads `exports/index.tsv` for `subject/category`

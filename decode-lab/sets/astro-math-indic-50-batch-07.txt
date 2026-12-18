@@ -1,0 +1,15 @@
+# Batch 07: next eligible 5 digital + 5 raster from the astro-math-indic pool,
+# excluding the original 50-set and all documents already materialized in the
+# shared decoded-corpus cache. Selected 2026-10-22; pdfinfo sanity: 186 pages.
+# Digital page counts: 18, 25, 18, 18, 15. Raster page counts: 28, 16, 16, 16, 16.
+
+IJHS_60_2_1
+Vol50_2015_1_Art02
+Vol50_2015_3_Art05
+Vol54_3_2019__Art03
+Vol46_3_2_ANarayanan
+Vol20-1to4_3_SAKhan
+Vol39_4_7_CmdSKChatterjee
+Vol38_2_3_KRamasubramanian
+Vol35_4_1_BNNAchar
+Vol27_4_11_RRDaniel

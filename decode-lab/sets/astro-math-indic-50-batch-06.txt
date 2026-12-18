@@ -1,0 +1,15 @@
+# Batch 06: automatic continuation from the unconverted astro-math-indic pool.
+# Selected 2026-10-06: first 5 digital + first 5 raster after excluding the
+# original 50-set and every document already materialized in the shared cache.
+# Page sanity: 15-28 pages per document, 238 pages total; 10 documents.
+
+02-58_4
+Vol1_2005_03_MYSTICAL%20MATHEMATICS%20IN%20ANCIENT%20PLANETS
+IJHS_60_1_2
+Vol52_1_2017_Art01
+Vol47_3_1_ANarayanan
+Vol28_2_3_BDatta
+Vol24_4_4_SNSen
+Vol11_2_1_LCJain
+Vol08_1and2_1_LCJain
+Vol26_3_2_VNSharma
