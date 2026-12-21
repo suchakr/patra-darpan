@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,7 +15,7 @@ from lib.decode_lab.chunk_integrity import audit_document_chunks, sha256_text, t
 from lib.decode_lab.gemini_extract import GeminiCallError, _cache_get, _call_gemini, _response_text, extract_document
 from lib.decode_lab.model_configs import get_model_config
 from scripts.build_decoded_corpus import _build_doc
-from scripts.repair_decode_run import compose_run, extract_missing, select_chunks
+from scripts.repair_decode_run import compose_run, extract_missing, select_chunks, valid_chunks
 from lib.decode_lab.runner import _doc_is_complete
 
 
@@ -152,6 +153,16 @@ class ChunkIntegrityTests(unittest.TestCase):
         path.write_text(json.dumps(state))
         _, missing = select_chunks(base, [])
         self.assertEqual(missing, {"paper": [(1, 2), (4, 5)]})
+
+    def test_successful_isolated_repair_range_is_selected(self) -> None:
+        fixture = self.run_fixture("range-fixture", [(6, 10, "Recovered page range content")])
+        run = self.root / "repair" / "sweeps" / "3.8-standard"
+        fragment_doc = run / "ranges" / "p0006-p0010" / "by-doc" / "paper"
+        fragment_doc.parent.mkdir(parents=True)
+        shutil.copytree(fixture / "by-doc" / "paper", fragment_doc)
+        (run / "fallbacks.jsonl").write_bytes((fixture / "fallbacks.jsonl").read_bytes())
+        selected = valid_chunks(run, 1)
+        self.assertEqual([(chunk.start, chunk.end) for chunk in selected["paper"]], [(6, 10)])
 
     def test_comparison_records_are_matched_by_artifact_hash(self) -> None:
         run = self.run_fixture("comparison", [(1, 1, "Model A transcription")])

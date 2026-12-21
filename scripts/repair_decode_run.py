@@ -53,7 +53,13 @@ def valid_chunks(run_dir: Path, priority: int) -> dict[str, list[Chunk]]:
         doc_id = state["doc_id"]
         doc_rows = [r for r in rows if r.get("doc_id") == doc_id]
         rejected: set[tuple[int, int]] = set()
-        if path.parent.parent.name == "by-doc":
+        # A repair range is deliberately a fragment of the original document.
+        # Auditing it as a whole document invents page gaps and cannot verify its
+        # source because source.json lives in the base run. Validate the chunk
+        # artifacts here. The completed composite rechecks full coverage and
+        # physical source/slice hashes against the copied base source.json.
+        is_range_fragment = "ranges" in path.relative_to(run_dir).parts
+        if path.parent.parent.name == "by-doc" and not is_range_fragment:
             audit = audit_document_chunks(path.parent.parent.parent, doc_id, records=doc_rows)
             rejected = {(e["page_start"], e["page_end"]) for e in audit["errors"]
                         if "page_start" in e and "page_end" in e}
