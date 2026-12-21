@@ -9,12 +9,23 @@ from types import SimpleNamespace
 from lib.decode_lab.costs import (
     call_cost_fields,
     duration_seconds,
+    pricing_snapshot,
     summarize_fallbacks,
     write_run_history,
 )
 
 
 class DecodeCostTests(unittest.TestCase):
+    def test_neon_tier_rates_and_thinking_cost(self) -> None:
+        self.assertEqual(pricing_snapshot("gemini-4-neon", "flex")["output_usd_per_million"], 7.5)
+        self.assertEqual(pricing_snapshot("gemini-4-neon", "standard")["input_usd_per_million"], 3.0)
+        response = SimpleNamespace(usage_metadata=SimpleNamespace(
+            prompt_token_count=1_000_000, cached_content_token_count=0,
+            candidates_token_count=100_000, thoughts_token_count=100_000,
+        ))
+        fields = call_cost_fields(model_name="gemini-4-neon", service_tier="flex", response=response, cache_hit=False)
+        self.assertEqual(fields["estimated_cost_usd"], 3.0)
+
     def test_history_does_not_charge_a_verbatim_inherited_sweep_twice(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)

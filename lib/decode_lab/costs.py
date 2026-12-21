@@ -18,7 +18,7 @@ from lib.config import CACHE_ROOT, PROJECT_ROOT
 
 
 PRICING_SOURCE_URL = "https://ai.google.dev/gemini-api/docs/pricing"
-PRICING_TABLE_VERSION = "2026-10-21"
+PRICING_TABLE_VERSION = "2026-12-21"
 HISTORY_COLUMNS = [
     "run_id",
     "started_at",
@@ -46,6 +46,16 @@ HISTORY_COLUMNS = [
 # provider pricing changes. The active 3-flash preview path is included along
 # with the two older presets still exposed by the CLI.
 _PRICING: dict[tuple[str, str], dict[str, float]] = {
+    ("gemini-4-neon", "standard"): {
+        "input_usd_per_million": 3.0,
+        "output_usd_per_million": 15.0,
+        "cached_input_usd_per_million": 0.15,
+    },
+    ("gemini-4-neon", "flex"): {
+        "input_usd_per_million": 1.5,
+        "output_usd_per_million": 7.5,
+        "cached_input_usd_per_million": 0.075,
+    },
     ("gemini-3.8-flash", "standard"): {
         "input_usd_per_million": 0.75,
         "output_usd_per_million": 3.75,
