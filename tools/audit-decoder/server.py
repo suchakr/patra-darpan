@@ -71,6 +71,7 @@ def load_manifest_index() -> list[dict]:
     docs: list[dict] = []
     if not MANIFEST_JSONL.exists():
         return docs
+    metrics = read_json(STATE_DIR / "metrics.json", {})
     for line in MANIFEST_JSONL.read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue
@@ -78,9 +79,13 @@ def load_manifest_index() -> list[dict]:
         doc_id = row.get("doc_id")
         detail = load_doc_manifest(doc_id) if doc_id else {}
         source = detail.get("source", {}) if isinstance(detail, dict) else {}
+        stats = metrics.get(doc_id, {})
+        if stats.get("sha256") != detail.get("source_pdf_sha256"):
+            stats = {}
         docs.append(
             {
                 "doc_id": doc_id,
+                "metrics": stats,
                 "status": row.get("status"),
                 "warning_count": row.get("warning_count", 0),
                 "error_count": row.get("error_count", 0),
@@ -142,6 +147,14 @@ def save_state(state: dict) -> None:
     tmp.replace(STATE_FILE)
 
 
+def refresh_review():
+    from lib.decode_lab.economics import refresh
+    try:
+        refresh(local_only=True)
+    except (OSError, ValueError, KeyError) as exc:
+        print(f"Saved annotation, review snapshot unavailable: {exc}", file=sys.stderr)
+
+
 def update_annotation(doc_id: str, annotation: dict) -> dict:
     now = dt.datetime.now(dt.UTC).replace(microsecond=0).isoformat()
     normalized = {
@@ -162,6 +175,7 @@ def update_annotation(doc_id: str, annotation: dict) -> dict:
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     with ANNOTATIONS_LOG.open("a", encoding="utf-8") as fp:
         fp.write(json.dumps(normalized, ensure_ascii=False) + "\n")
+    refresh_review()
     return normalized
 
 
@@ -178,6 +192,7 @@ def clear_annotation(doc_id: str) -> dict:
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     with ANNOTATIONS_LOG.open("a", encoding="utf-8") as fp:
         fp.write(json.dumps(cleared, ensure_ascii=False) + "\n")
+    refresh_review()
     return cleared
 
 

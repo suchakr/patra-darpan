@@ -131,6 +131,9 @@ def main() -> None:
             print(f"Failed {doc_id}: {exc}", file=sys.stderr)
 
     _write_top_level_outputs(decoded_root, built_rows)
+    if decoded_root.resolve() == DECODED_CORPUS_ROOT.resolve():
+        from lib.decode_lab.economics import refresh_default
+        refresh_default(args.run_root)
 
     print(f"Wrote {decoded_root}")
     print(f"Built: {len(built_rows)}")

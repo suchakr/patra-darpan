@@ -21,17 +21,20 @@
             <button id="collapse-list" type="button" title="Collapse document list">Hide</button>
           </div>
         </header>
+        <div class="rollup" id="global-stats"></div>
         <input id="filter" class="filter" type="search" placeholder="Filter documents">
         <div class="status-filters" role="group" aria-label="Document filters">
           <button class="status-filter active" data-filter-status="all" type="button" title="Show all documents">All <span class="chip-count">0</span></button>
           <button class="status-filter" data-filter-status="unvisited" type="button" title="Show documents without saved notes">New <span class="chip-count">0</span></button>
-          <button class="status-filter" data-filter-status="annotated" type="button" title="Show documents with saved notes">Marked <span class="chip-count">0</span></button>
-          <button class="status-filter" data-filter-status="needs-fix" type="button" title="Show documents marked needs fix">Fix <span class="chip-count">0</span></button>
+          <button class="status-filter" data-filter-status="pass" type="button">Pass <span class="chip-count">0</span></button>
+          <button class="status-filter" data-filter-status="annotated" type="button" title="Saved notes awaiting a decision or marked minor">Notes <span class="chip-count">0</span></button>
+          <button class="status-filter" data-filter-status="needs-fix" type="button" title="Show documents marked needs fix or bad source">Fix <span class="chip-count">0</span></button>
           <button id="list-density" class="status-filter density-toggle" type="button" title="Toggle compact document rows">Lite</button>
         </div>
-        <select id="set-filter" class="set-filter" title="Filter by decode-lab set">
+        <select id="set-filter" class="set-filter" title="Passed / total selected, including undecoded papers">
           <option value="">All decode-lab sets</option>
         </select>
+        <div class="rollup" id="set-stats"></div>
         <div id="docs" class="docs"></div>
       </aside>
 
@@ -103,7 +106,7 @@
               </label>
               <label>
                 Page
-                <input id="page" type="text" inputmode="numeric">
+                <input id="page" type="text" placeholder="2, 5-7" title="Physical PDF pages, e.g. 2, 5-7">
               </label>
               <label>
                 Location

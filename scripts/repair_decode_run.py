@@ -17,6 +17,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from lib.config import DECODE_LAB_ROOT
 from lib.decode_lab.assembler import assemble_run
+from lib.decode_lab.economics import refresh_default
 from lib.decode_lab.chunk_integrity import audit_document_chunks, inspect_chunk, read_jsonl
 from lib.decode_lab.costs import duration_seconds, summarize_fallbacks
 
@@ -324,6 +325,7 @@ def main() -> None:
     manifest = compose_run(base, repairs, args.run_root / args.run_id,
                            allow_api=args.extract_missing, budget=args.max_estimated_cost_usd,
                            replace_ranges=replace_ranges)
+    refresh_default(args.run_root)
     print(json.dumps({"run_id": manifest["run_id"], "status": manifest["status"], "chunk_integrity": manifest["chunk_integrity"]}, indent=2))
 
 

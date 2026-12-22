@@ -1,0 +1,12 @@
+# Run ID: repair-jyotisha-10-batch-01-verified-composite-20261221
+# Ten-paper Jyotisha repair batch, materialized in the shared decoded corpus.
+$T_A_T_T_V_A_D_E_P_A_H_Journal_of_Academy
+$Vddhagargiya_Jyotisa_2_Continued_from_p
+Vol08_1and2_2_KDSwaminathan
+Vol31_3_5_PKMisra
+Vol37_1_3_KDAbhyankar
+Vol48_4_2_VNSharma
+Vol49_2_3_KPlofker
+Vol53_3_2018__Art07
+Vol55_3_2020__Art01
+vddhagargiya_jyotisa_3

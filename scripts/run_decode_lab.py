@@ -9,6 +9,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from lib.decode_lab.assembler import assemble_run
+from lib.decode_lab.economics import refresh_default
 from lib.decode_lab.runner import build_arg_parser, run_decode_lab
 
 
@@ -35,6 +36,7 @@ def main() -> None:
 
         output_path = REPORTS_DIR / "decode-run-history.tsv"
         write_run_history(args.out_root, output_path)
+        refresh_default(args.out_root)
         print(f"Wrote {output_path}")
         return
 
@@ -45,6 +47,8 @@ def main() -> None:
         written = assemble_run(run_dir)
         for path in written:
             print(f"Assembled {path}")
+
+    refresh_default(args.out_root)
 
 
 if __name__ == "__main__":

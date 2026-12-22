@@ -164,12 +164,6 @@ function escapeHtml(value) {
     .replaceAll('"', "&quot;");
 }
 
-function statusClass(doc) {
-  if (doc.error_count > 0 || doc.status === "error") return "bad";
-  if (doc.warning_count > 0 || doc.status === "warning") return "warn";
-  return "";
-}
-
 function annotationStatus(docId) {
   const annotation = state.annotations[docId];
   return annotation?.review_status || "unvisited";
@@ -186,12 +180,56 @@ function passesSetFilter(doc) {
   return state.setMembership.get(state.setFilter)?.has(doc.doc_id) || false;
 }
 
-function passesStatusFilter(doc) {
+function bucket(doc) {
   const status = annotationStatus(doc.doc_id);
-  if (state.docFilter === "all") return true;
-  if (state.docFilter === "unvisited") return status === "unvisited";
-  if (state.docFilter === "annotated") return status !== "unvisited";
-  return status === state.docFilter;
+  if (status === "bad-source") return "needs-fix";
+  return ["unvisited", "pass", "needs-fix"].includes(status) ? status : "annotated";
+}
+
+function passesStatusFilter(doc) {
+  return state.docFilter === "all" || bucket(doc) === state.docFilter;
+}
+
+function summary(docs) {
+  const unique = new Map(docs.map(d => [d.metrics?.sha256 || d.doc_id, d.metrics?.pages]));
+  const pages = [...unique.values()].reduce((a, b) => a + (b || 0), 0);
+  const costs = docs.map(d => d.metrics?.cost).filter(c => c?.startsWith("$"));
+  const total = costs.reduce((sum, c) => sum + Number(c.slice(1)), 0);
+  const passed = docs.filter(d => bucket(d) === "pass").length;
+  return [`${passed}/${docs.length} pass`, pages && `${pages.toLocaleString()} pp`,
+    costs.length && `$${total.toFixed(2)} known`].filter(Boolean).join(" · ");
+}
+
+function reviewEffort(docs) {
+  const pageKeys = new Set();
+  let flaggedDocs = 0;
+  let missingRanges = 0;
+  for (const doc of docs) {
+    const note = state.annotations[doc.doc_id];
+    if (!note || !["minor", "needs-fix", "bad-source"].includes(note.review_status)) continue;
+    flaggedDocs += 1;
+    const text = String(note.page || "").trim();
+    const parts = text ? text.split(/[,;]/) : [];
+    const found = new Set();
+    let valid = parts.length > 0;
+    for (const part of parts) {
+      const match = part.trim().match(/^(\d+)(?:\s*[-–]\s*(\d+))?$/);
+      if (!match) { valid = false; break; }
+      const start = Number(match[1]), end = Number(match[2] || match[1]);
+      if (start < 1 || end < start || end > Number(doc.metrics?.pages || 0)) { valid = false; break; }
+      for (let page = start; page <= end; page += 1) found.add(page);
+    }
+    if (!valid) {
+      missingRanges += 1;
+      continue;
+    }
+    for (const page of found) pageKeys.add(`${doc.metrics?.sha256 || doc.doc_id}:${page}`);
+  }
+  if (!flaggedDocs) return "Review · no page flags";
+  const pages = pageKeys.size;
+  return missingRanges
+    ? `Review · ${flaggedDocs} papers · ${missingRanges} page range needed`
+    : `Review · ${pages} flagged pp · ${2 * pages} pp allowance`;
 }
 
 function matchesSearch(doc, query) {
@@ -207,19 +245,11 @@ function matchesSearch(doc, query) {
 }
 
 function updateFilterCounts(searchMatchedDocs) {
-  const counts = {
-    all: searchMatchedDocs.length,
-    unvisited: 0,
-    annotated: 0,
-    "needs-fix": 0,
-  };
+  const counts = {all: searchMatchedDocs.length};
   for (const doc of searchMatchedDocs) {
-    const status = annotationStatus(doc.doc_id);
-    if (status === "unvisited") counts.unvisited += 1;
-    if (status !== "unvisited") counts.annotated += 1;
-    if (status === "needs-fix") counts["needs-fix"] += 1;
+    const key = bucket(doc);
+    counts[key] = (counts[key] || 0) + 1;
   }
-
   el.statusFilters.forEach((button) => {
     const status = button.dataset.filterStatus;
     const count = button.querySelector(".chip-count");
@@ -242,31 +272,51 @@ function renderDocList() {
     return matchesSearch(doc, query) && passesSetFilter(doc) && passesStatusFilter(doc);
   });
 
-  el.docCount.textContent = `${docs.length} of ${state.docs.length} documents`;
+  el.docCount.textContent = `${docs.length} shown`;
+  renderSetFilter();
+  const global = document.getElementById("global-stats");
+  const warningCount = state.docs.reduce((n, d) => n + Number(d.warning_count || 0), 0);
+  const errorCount = state.docs.reduce((n, d) => n + Number(d.error_count || 0), 0);
+  global.textContent = `All · ${summary(state.docs)} · ⚠ ${warningCount} · ❗ ${errorCount}`;
+  global.title = "Known production estimates exclude experiments and unpriced attempts";
+  const selected = document.getElementById("set-stats");
+  const members = state.docs.filter(passesSetFilter);
+  const metrics = members[0]?.metrics;
+  const timed = metrics?.minutes && state.setFilter.includes(metrics.batch)
+    && members.every(d => d.metrics?.batch === metrics.batch);
+  selected.textContent = state.setFilter
+    ? [summary(members), timed ? `${metrics.minutes} min` : "",
+      `⚠ ${members.reduce((n,d) => n + Number(d.warning_count || 0), 0)}`,
+      `❗ ${members.reduce((n,d) => n + Number(d.error_count || 0), 0)}`,
+      reviewEffort(members)].filter(Boolean).join(" · ")
+    : "";
+  selected.title = global.title + ". Time sums logged API runs, excluding review.";
   el.docs.innerHTML = docs.map((doc) => {
     const active = doc.doc_id === state.currentDocId ? " active" : "";
     const noteStatus = annotationStatus(doc.doc_id);
-    const marked = noteStatus !== "unvisited" ? " *" : "";
-    const cls = statusClass(doc);
+    const mark = {pass:"✓", "needs-fix":"✕", "bad-source":"✕", minor:"△", unreviewed:"✎"}[noteStatus] || "○";
     const noteCls = annotationClass(doc.doc_id);
-    const counts = `${doc.warning_count || 0}w/${doc.error_count || 0}e`;
+    const info = [doc.metrics?.pages && `${doc.metrics.pages} pp`, doc.metrics?.cost,
+      doc.warning_count && `⚠ ${doc.warning_count}`, doc.error_count && `❗ ${doc.error_count}`].filter(Boolean);
     return `
       <div class="doc-item ${noteCls}${active}" data-doc-id="${escapeHtml(doc.doc_id)}" title="${escapeHtml(noteStatus)}" tabindex="0">
-        <div class="doc-id ${cls}">${escapeHtml(doc.doc_id)}${marked}</div>
+        <div class="doc-id">${mark} ${escapeHtml(doc.doc_id)}</div>
         <div class="doc-title">${escapeHtml(doc.title || "Untitled")}</div>
-        <div class="doc-title">${escapeHtml(doc.status || "unknown")} · ${counts}</div>
+        <div class="doc-title"><button type="button" class="issues" title="Open diagnostics and metadata">${escapeHtml(info.join(" · ") || "Details")}</button></div>
       </div>
     `;
   }).join("");
 }
 
 function renderSetFilter() {
-  const decodedIds = new Set(state.docs.map((doc) => doc.doc_id));
-  const options = state.sets.map((set) => {
-    const decodedCount = set.doc_ids.filter((docId) => decodedIds.has(docId)).length;
-    return `<option value="${escapeHtml(set.name)}">${escapeHtml(set.name)} (${decodedCount}/${set.doc_ids.length})</option>`;
+  const passed = new Set(state.docs.filter(d => bucket(d) === "pass").map(d => d.doc_id));
+  const options = state.sets.map(set => {
+    const ids = [...state.setMembership.get(set.name)];
+    const n = ids.filter(id => passed.has(id)).length;
+    return `<option value="${escapeHtml(set.name)}">${n}/${ids.length} ${n === ids.length ? "✓" : ""} ${escapeHtml(set.name)}</option>`;
   });
-  el.setFilter.innerHTML = `<option value="">All decode-lab sets</option>${options.join("")}`;
+  el.setFilter.innerHTML = `<option value="">All sets · passed / total</option>${options.join("")}`;
+  el.setFilter.value = state.setFilter;
 }
 
 function markdownRenderer() {
@@ -365,7 +415,17 @@ function renderMetadata(payload) {
     ["Errors", (quality.errors || []).length],
     ["Source URL", source.source_url],
   ];
-  el.metadata.innerHTML = rows
+  const issues = [];
+  for (const kind of ["errors", "warnings"]) {
+    for (const item of quality[kind] || []) {
+      const page = Number(item.page_start || item.page);
+      const label = typeof item === "string" ? item : [item.type?.replaceAll("_", " "),
+        ...Object.entries(item).filter(([k]) => k !== "type").map(([k,v]) => k + " " + JSON.stringify(v))].join(" · ");
+      issues.push(`<div class="diagnostic">${kind === "errors" ? "❗" : "⚠"} ${escapeHtml(label)}
+        ${Number.isInteger(page) && page > 0 ? `<button data-page="${page}">PDF p. ${page}</button>` : ""}</div>`);
+    }
+  }
+  el.metadata.innerHTML = issues.join("") + rows
     .filter(([, value]) => value !== undefined && value !== null && value !== "")
     .map(([key, value]) => `<div class="meta-line"><strong>${escapeHtml(key)}:</strong> ${escapeHtml(value)}</div>`)
     .join("");
@@ -399,7 +459,9 @@ async function loadDoc(docId) {
   if (!markdownRes.ok) throw new Error(await markdownRes.text());
 
   const detail = await detailRes.json();
-  state.currentMarkdown = await markdownRes.text();
+  const markdown = await markdownRes.text();
+  if (docId !== state.currentDocId) return;
+  state.currentMarkdown = markdown;
   if (detail.editor_url) {
     el.openInInsiders.href = detail.editor_url;
     el.openInInsiders.setAttribute("aria-disabled", "false");
@@ -490,7 +552,6 @@ async function init() {
   state.sets = setData.sets || [];
   state.setMembership = new Map(state.sets.map((set) => [set.name, new Set(set.doc_ids)]));
   state.annotations = data.state?.annotations || {};
-  renderSetFilter();
   renderDocList();
   const firstDoc = data.state?.last_doc_id || state.docs[0]?.doc_id;
   if (firstDoc) await loadDoc(firstDoc);
@@ -514,9 +575,21 @@ el.listDensity.addEventListener("click", () => {
 });
 el.docs.addEventListener("click", (event) => {
   const item = event.target.closest(".doc-item");
-  if (item) loadDoc(item.dataset.docId);
+  if (!item) return;
+  const details = event.target.closest(".issues");
+  loadDoc(item.dataset.docId).then(() => {
+    if (details) {
+      document.querySelector(".metadata-shell").open = true;
+      el.metadata.scrollTop = 0;
+    }
+  });
+});
+el.metadata.addEventListener("click", event => {
+  const page = event.target.dataset.page;
+  if (page) el.pdfFrame.src = el.pdfFrame.src.split("#")[0] + "#page=" + page;
 });
 el.docs.addEventListener("keydown", (event) => {
+  if (event.target.closest("button")) return;
   if (event.key !== "Enter") return;
   const item = event.target.closest(".doc-item");
   if (item) loadDoc(item.dataset.docId);
