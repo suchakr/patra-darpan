@@ -1,7 +1,19 @@
 window.PATRA_DARPAN_P60 = {
-  "generatedAt": "2027-01-01T12:23:57.367851Z",
-  "rowCount": 92,
+  "generatedAt": "2027-01-01T12:35:58.044180Z",
+  "rowCount": 95,
   "rows": [
+    {
+      "year": "2026",
+      "published_on": "2026-12-21",
+      "category": "General",
+      "title": "Ramanujan\u2019s Slate And Elbow: Why The World Is Still Figuring Out His Maths",
+      "author": "R. S. Hariharan",
+      "source": "SwarajyaMag",
+      "url": "https://swarajyamag.com/ideas/ramanujans-slate-and-elbow-why-the-world-is-still-figuring-out-his-maths",
+      "entry_type": "link",
+      "cahc_authored": true,
+      "content_kind": "article"
+    },
     {
       "year": "2026",
       "published_on": "2026-12-08",
@@ -174,6 +186,18 @@ window.PATRA_DARPAN_P60 = {
       "year": "2026",
       "published_on": "",
       "category": "General",
+      "title": "Jain Tales of Moksha \u2014 English translation of the Sanskrit verses (bibliographic extract)",
+      "author": "Shankar Rajaraman",
+      "source": "Shivakotyacharya, translated by Vanamala Viswanatha, Murty Classical Library of India 42, Harvard University Press",
+      "url": "https://storage.googleapis.com/cahcblr-pdfs/assets/other/Jain_Tales_of_Moksha_Shankar_Rajaraman_2026_Bibliographic_Extract.pdf",
+      "entry_type": "pdf",
+      "cahc_authored": true,
+      "content_kind": "paper"
+    },
+    {
+      "year": "2026",
+      "published_on": "",
+      "category": "General",
       "title": "\u0938\u094d\u0935\u093e\u0924\u0928\u094d\u0924\u094d\u0930\u094d\u092f\u092e\u0930\u094d\u0939\u0924\u093f \u0938\u094d\u0924\u094d\u0930\u0940 (Sv\u0101tantryamarhati Str\u012b) \u2014 Bibliographic extract",
       "author": "Shankar Rajaraman",
       "source": "Tilottam\u0101 (A Sanskrit Anthology for a Soul Silenced), no. 26, pp. 85\u201386",
@@ -253,6 +277,18 @@ window.PATRA_DARPAN_P60 = {
       "entry_type": "link",
       "cahc_authored": true,
       "content_kind": "article"
+    },
+    {
+      "year": "2025",
+      "published_on": "",
+      "category": "General",
+      "title": "\u0935\u093f\u092e\u0930\u094d\u0936\u0903, \u0938\u094d\u092a\u0928\u094d\u0926\u0903, \u0938\u094d\u0935\u093e\u0924\u0928\u094d\u0924\u094d\u0930\u094d\u092f\u0902 \u091a \u092e\u0925\u0941\u0930\u093e\u092d\u094d\u092f\u0941\u0926\u092f\u092e\u0939\u093e\u0915\u093e\u0935\u094d\u092f\u0947 \u0935\u093f\u0937\u094d\u0923\u0941\u091a\u093f\u0924\u094d\u0930\u0923\u0947 \u0924\u094d\u0930\u093f\u0915\u0936\u0948\u0935\u0926\u0930\u094d\u0936\u0928\u092a\u094d\u0930\u0924\u093f\u0927\u094d\u0935\u0928\u092f\u0903 \u2014 Bibliographic extract",
+      "author": "R. S. Hariharan",
+      "source": "Karnataka Samskrutadhyayanam 8.2, July\u2013December 2025, article 17, starts on p. 137",
+      "url": "https://storage.googleapis.com/cahcblr-pdfs/assets/other/KSU_8_2_Hariharan_2025_Bibliographic_Extract.pdf",
+      "entry_type": "pdf",
+      "cahc_authored": true,
+      "content_kind": "paper"
     },
     {
       "year": "2025",
