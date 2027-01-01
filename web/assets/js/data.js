@@ -1404,6 +1404,24 @@ const PAPERS = [
     "localPath": "assets/pdfs/other/Why_Retell_a_Story_Everyone_Knows.pdf"
   },
   {
+    "journal": "Tilottam\u0101 (A Sanskrit Anthology for a Soul Silenced), no. 26, pp. 85\u201386",
+    "title": "\u0938\u094d\u0935\u093e\u0924\u0928\u094d\u0924\u094d\u0930\u094d\u092f\u092e\u0930\u094d\u0939\u0924\u093f \u0938\u094d\u0924\u094d\u0930\u0940 (Sv\u0101tantryamarhati Str\u012b) \u2014 Bibliographic extract",
+    "author": "Shankar Rajaraman",
+    "category": "",
+    "subject": "",
+    "year": "2026",
+    "published_on": "",
+    "remoteUrl": "https://storage.googleapis.com/cahcblr-pdfs/assets/other/Tilottama_Shankar_Rajaraman_2026_Bibliographic_Extract.pdf",
+    "juUrl": "",
+    "size": 944.0,
+    "cahc_authored": true,
+    "entry_type": "pdf",
+    "source": "insa",
+    "gcs_key": "other/Tilottama_Shankar_Rajaraman_2026_Bibliographic_Extract.pdf",
+    "content_kind": "paper",
+    "localPath": "assets/pdfs/other/Tilottama_Shankar_Rajaraman_2026_Bibliographic_Extract.pdf"
+  },
+  {
     "journal": "IJHS-1-1966-Issue-1",
     "title": "The Theory of Chemical Combination in Ancient Indian Philosophies",
     "author": "Priyadaranjan Ray",

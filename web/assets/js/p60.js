@@ -1,6 +1,6 @@
 window.PATRA_DARPAN_P60 = {
-  "generatedAt": "2026-12-08T10:32:01.361869Z",
-  "rowCount": 91,
+  "generatedAt": "2027-01-01T12:23:57.367851Z",
+  "rowCount": 92,
   "rows": [
     {
       "year": "2026",
@@ -169,6 +169,18 @@ window.PATRA_DARPAN_P60 = {
       "entry_type": "link",
       "cahc_authored": true,
       "content_kind": "article"
+    },
+    {
+      "year": "2026",
+      "published_on": "",
+      "category": "General",
+      "title": "\u0938\u094d\u0935\u093e\u0924\u0928\u094d\u0924\u094d\u0930\u094d\u092f\u092e\u0930\u094d\u0939\u0924\u093f \u0938\u094d\u0924\u094d\u0930\u0940 (Sv\u0101tantryamarhati Str\u012b) \u2014 Bibliographic extract",
+      "author": "Shankar Rajaraman",
+      "source": "Tilottam\u0101 (A Sanskrit Anthology for a Soul Silenced), no. 26, pp. 85\u201386",
+      "url": "https://storage.googleapis.com/cahcblr-pdfs/assets/other/Tilottama_Shankar_Rajaraman_2026_Bibliographic_Extract.pdf",
+      "entry_type": "pdf",
+      "cahc_authored": true,
+      "content_kind": "paper"
     },
     {
       "year": "2026",
