@@ -7,8 +7,8 @@
 ## root_inventory
 - ijhs_rows: 1954
 - curated_pdf_rows: 61
-- curated_link_rows: 22
-- registry_entries: 96
+- curated_link_rows: 23
+- registry_entries: 97
 - mirror_rows: 17
 - shared_ijhs_files: 1954
 - shared_other_files: 61
@@ -49,11 +49,11 @@
 - [info] IJHS root row has blank author outside the expected procedural patterns (row_number=1376, paper='Book Review: R N Iyengar - Parasaratantra: Ancient Sanskrit Text on Astronomy and Natural Sciences', journal='IJHS-49-2014-Issue-2')
 
 ## canonical_inventory
-- documents: 2037
-- document_sources: 2037
-- asset_refs: 2054
-- documents_by_source: {'curated-links.tsv': 22, 'curated-pdfs.tsv': 61, 'ijhs.tsv': 1954}
-- documents_by_entry_type: {'link': 22, 'pdf': 2015}
+- documents: 2038
+- document_sources: 2038
+- asset_refs: 2055
+- documents_by_source: {'curated-links.tsv': 23, 'curated-pdfs.tsv': 61, 'ijhs.tsv': 1954}
+- documents_by_entry_type: {'link': 23, 'pdf': 2015}
 - issue_count: 0
 
 ## core_field_quality
@@ -77,8 +77,8 @@
 - [warning] Missing core field `author_display` (doc_id='Vol49_2_10_BookReview', source_root='ijhs.tsv')
 
 ## deferred_field_status
-- documents_by_source_root: {'curated-links.tsv': 22, 'curated-pdfs.tsv': 61, 'ijhs.tsv': 1954}
-- cahc_authored_true_by_source_root: {'curated-links.tsv': 22, 'curated-pdfs.tsv': 57, 'ijhs.tsv': 17}
+- documents_by_source_root: {'curated-links.tsv': 23, 'curated-pdfs.tsv': 61, 'ijhs.tsv': 1954}
+- cahc_authored_true_by_source_root: {'curated-links.tsv': 23, 'curated-pdfs.tsv': 57, 'ijhs.tsv': 17}
 - subject_status: deferred; export currently leaves subject blank
 - category_status: deferred; export currently leaves category blank
 - cahc_authored_status: present as a curated label in documents; still needs clearer long-term placement

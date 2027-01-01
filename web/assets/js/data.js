@@ -396,6 +396,24 @@ const PAPERS = [
     "localPath": null
   },
   {
+    "journal": "The Week",
+    "title": "When the thief gets away, who pays?",
+    "author": "R. S. Hariharan",
+    "category": "",
+    "subject": "",
+    "year": "2026",
+    "published_on": "2026-12-31",
+    "remoteUrl": "https://www.theweek.in/leisure/society/2026/12/31/ancient-indian-law-theft-liability-reserve-bank.html",
+    "juUrl": "",
+    "size": 0.0,
+    "cahc_authored": true,
+    "entry_type": "link",
+    "source": "theweek",
+    "gcs_key": "",
+    "content_kind": "article",
+    "localPath": null
+  },
+  {
     "journal": "QJMS 116.2",
     "title": "Characterisation of Elapsed Time as Historical Past in Hinduism",
     "author": "R.N. Iyengar",

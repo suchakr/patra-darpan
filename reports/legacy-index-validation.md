@@ -4,7 +4,7 @@
 - legacy path: `/Users/sunder/projects/patra-darpan/reference/legacy/index.tsv`
 
 ## Row Counts
-- exported rows: 2037
+- exported rows: 2038
 - legacy rows: 2005
 
 ## Headers
@@ -13,7 +13,7 @@
 - additive exported fields: ['published_on']
 
 ## Entry Type Counts
-- exported: {'link': 22, 'pdf': 2015}
+- exported: {'link': 23, 'pdf': 2015}
 - legacy: {'pdf': 2000, 'link': 5}
 
 ## Enrichment Coverage
@@ -24,7 +24,7 @@
 
 ## Keyed Row Presence
 - missing from export by `(journal, paper, url, entry_type)`: 2
-- extra in export by `(journal, paper, url, entry_type)`: 34
+- extra in export by `(journal, paper, url, entry_type)`: 35
 
 ### Missing From Export
 - journal='AJPEM', paper='Śukanāśopadeśa for Project Managers', url='https://cahc.jainuniversity.ac.in/assets/cached_papers/rni/ajpem_2025_sukanasopdesa.pdf', entry_type='pdf'

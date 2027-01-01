@@ -1,6 +1,6 @@
 window.PATRA_DARPAN_P60 = {
-  "generatedAt": "2027-01-01T17:53:18.071630Z",
-  "rowCount": 96,
+  "generatedAt": "2027-01-01T18:08:50.118825Z",
+  "rowCount": 97,
   "rows": [
     {
       "year": "2027",
@@ -13,6 +13,18 @@ window.PATRA_DARPAN_P60 = {
       "entry_type": "pdf",
       "cahc_authored": true,
       "content_kind": "paper"
+    },
+    {
+      "year": "2026",
+      "published_on": "2026-12-31",
+      "category": "General",
+      "title": "When the thief gets away, who pays?",
+      "author": "R. S. Hariharan",
+      "source": "The Week",
+      "url": "https://www.theweek.in/leisure/society/2026/12/31/ancient-indian-law-theft-liability-reserve-bank.html",
+      "entry_type": "link",
+      "cahc_authored": true,
+      "content_kind": "article"
     },
     {
       "year": "2026",
