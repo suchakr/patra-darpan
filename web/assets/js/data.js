@@ -1476,6 +1476,24 @@ const PAPERS = [
     "localPath": "assets/pdfs/other/Jain_Tales_of_Moksha_Shankar_Rajaraman_2026_Bibliographic_Extract.pdf"
   },
   {
+    "journal": "Sambhashana Sandesha, January 2027, pp. 22\u201325",
+    "title": "\u0930\u091c\u0924\u0928\u093e\u0923\u0915\u092e\u094d (Rajatan\u0101\u1e47akam)",
+    "author": "Warija Adiga",
+    "category": "",
+    "subject": "",
+    "year": "2027",
+    "published_on": "",
+    "remoteUrl": "https://storage.googleapis.com/cahcblr-pdfs/assets/other/Rajatananakam_Warija_Adiga_Sambhashana_Sandesha_2027_01.pdf",
+    "juUrl": "",
+    "size": 4012.4,
+    "cahc_authored": true,
+    "entry_type": "pdf",
+    "source": "insa",
+    "gcs_key": "other/Rajatananakam_Warija_Adiga_Sambhashana_Sandesha_2027_01.pdf",
+    "content_kind": "paper",
+    "localPath": "assets/pdfs/other/Rajatananakam_Warija_Adiga_Sambhashana_Sandesha_2027_01.pdf"
+  },
+  {
     "journal": "IJHS-1-1966-Issue-1",
     "title": "The Theory of Chemical Combination in Ancient Indian Philosophies",
     "author": "Priyadaranjan Ray",

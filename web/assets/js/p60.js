@@ -1,7 +1,19 @@
 window.PATRA_DARPAN_P60 = {
-  "generatedAt": "2027-01-01T12:35:58.044180Z",
-  "rowCount": 95,
+  "generatedAt": "2027-01-01T17:53:18.071630Z",
+  "rowCount": 96,
   "rows": [
+    {
+      "year": "2027",
+      "published_on": "",
+      "category": "General",
+      "title": "\u0930\u091c\u0924\u0928\u093e\u0923\u0915\u092e\u094d (Rajatan\u0101\u1e47akam)",
+      "author": "Warija Adiga",
+      "source": "Sambhashana Sandesha, January 2027, pp. 22\u201325",
+      "url": "https://storage.googleapis.com/cahcblr-pdfs/assets/other/Rajatananakam_Warija_Adiga_Sambhashana_Sandesha_2027_01.pdf",
+      "entry_type": "pdf",
+      "cahc_authored": true,
+      "content_kind": "paper"
+    },
     {
       "year": "2026",
       "published_on": "2026-12-21",
