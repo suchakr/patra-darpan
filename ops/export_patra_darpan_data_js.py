@@ -38,6 +38,7 @@ ARTICLE_JOURNALS = {
     "APJEM",
     "Asian Journal of Professional Ethics and Management",
     "Saṃskṛta-Bhavitavyam 70.8",
+    "Sambhashana Sandesha, January 2027, pp. 22–25",
     "The Atharva Forum",
 }
 NEWS_TITLE_PATTERNS = [
@@ -112,10 +113,11 @@ def find_local_path(url_filename, gcs_key=""):
     # Fallback: extract filename from URL and search both dirs
     if isinstance(url_filename, str):
         filename = url_filename.split('/')[-1]
-        if (CORPUS_IJHS / filename).exists():
-            return f"assets/pdfs/ijhs/{filename}"
-        if (CORPUS_OTHER / filename).exists():
-            return f"assets/pdfs/other/{filename}"
+        if filename:
+            if (CORPUS_IJHS / filename).exists():
+                return f"assets/pdfs/ijhs/{filename}"
+            if (CORPUS_OTHER / filename).exists():
+                return f"assets/pdfs/other/{filename}"
 
     return None
 

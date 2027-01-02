@@ -1,6 +1,6 @@
 window.PATRA_DARPAN_P60 = {
-  "generatedAt": "2027-01-01T18:08:50.118825Z",
-  "rowCount": 97,
+  "generatedAt": "2027-01-02T06:52:19.737600Z",
+  "rowCount": 98,
   "rows": [
     {
       "year": "2027",
@@ -12,7 +12,7 @@ window.PATRA_DARPAN_P60 = {
       "url": "https://storage.googleapis.com/cahcblr-pdfs/assets/other/Rajatananakam_Warija_Adiga_Sambhashana_Sandesha_2027_01.pdf",
       "entry_type": "pdf",
       "cahc_authored": true,
-      "content_kind": "paper"
+      "content_kind": "article"
     },
     {
       "year": "2026",
@@ -241,6 +241,18 @@ window.PATRA_DARPAN_P60 = {
       "entry_type": "pdf",
       "cahc_authored": true,
       "content_kind": "article"
+    },
+    {
+      "year": "2026",
+      "published_on": "",
+      "category": "General",
+      "title": "Sri Aurobindo\u2019s Fourfold Vision of the Mah\u0101\u015bakti: Correspondences in Vedic, Pur\u0101\u1e47ic, and Stotra Literature",
+      "author": "R. S. Hariharan",
+      "source": "Journal of San\u0101tana Dharma 2.1, pp. 7\u201314",
+      "url": "https://josd.info/archives/volume2issue1/2/",
+      "entry_type": "link",
+      "cahc_authored": true,
+      "content_kind": "paper"
     },
     {
       "year": "2026",

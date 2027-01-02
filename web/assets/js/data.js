@@ -414,6 +414,24 @@ const PAPERS = [
     "localPath": null
   },
   {
+    "journal": "Journal of San\u0101tana Dharma 2.1, pp. 7\u201314",
+    "title": "Sri Aurobindo\u2019s Fourfold Vision of the Mah\u0101\u015bakti: Correspondences in Vedic, Pur\u0101\u1e47ic, and Stotra Literature",
+    "author": "R. S. Hariharan",
+    "category": "",
+    "subject": "",
+    "year": "2026",
+    "published_on": "",
+    "remoteUrl": "https://josd.info/archives/volume2issue1/2/",
+    "juUrl": "",
+    "size": 0.0,
+    "cahc_authored": true,
+    "entry_type": "link",
+    "source": "curated_link",
+    "gcs_key": "",
+    "content_kind": "paper",
+    "localPath": null
+  },
+  {
     "journal": "QJMS 116.2",
     "title": "Characterisation of Elapsed Time as Historical Past in Hinduism",
     "author": "R.N. Iyengar",
@@ -1508,7 +1526,7 @@ const PAPERS = [
     "entry_type": "pdf",
     "source": "insa",
     "gcs_key": "other/Rajatananakam_Warija_Adiga_Sambhashana_Sandesha_2027_01.pdf",
-    "content_kind": "paper",
+    "content_kind": "article",
     "localPath": "assets/pdfs/other/Rajatananakam_Warija_Adiga_Sambhashana_Sandesha_2027_01.pdf"
   },
   {
